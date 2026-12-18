@@ -707,6 +707,9 @@ class YamahaDevice(MediaPlayerEntity):
             #_LOGGER.debug("04 Update VOL, Shuffle, Repeat, STATE %s, %s", self.entity_id, self._name)
             self._volume = self._player_statdata['vol']
             self._muted = bool(int(self._player_statdata['mute']))
+            if isinstance(self._sound_statdata, dict) and 'mute' in self._sound_statdata:
+                # The network player's mute doesn't silence the TV/HDMI/optical inputs; the soundbar's own mute does
+                self._muted = bool(_as_bool_or_raw(self._sound_statdata['mute']))
             self._sound_mode = SOUND_MODES.get(self._player_statdata['eq'])
 
             self._shuffle = {
@@ -1745,6 +1748,12 @@ class YamahaDevice(MediaPlayerEntity):
 
     async def async_mute_volume(self, mute):
         """Mute (true) or unmute (false) media player."""
+        if isinstance(self._sound_statdata, dict) and 'mute' in self._sound_statdata:
+            # Use the soundbar's own mute, which silences every input (not just network playback)
+            await self.async_set_sound({"mute": bool(mute)})
+            self._muted = bool(_as_bool_or_raw(self._sound_statdata.get('mute', mute)))
+            return
+
         value = await self.async_call_yamaha_httpapi("setPlayerCmd:mute:{0}".format(str(int(mute))), None)
 
         if value == "OK":
