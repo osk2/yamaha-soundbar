@@ -8,27 +8,18 @@ Tested on Yamaha YAS-109 & YAS-209, any Yamaha soundbar based on Linkplay A118 s
 
 #### 1. Install custom component
  - Using HACS
- - Install manually: copy all files in `custom_components/yamha_soundbar` to your `<config directory>/custom_components/yamaha_soundbar/` directory.
+ - Install manually: copy all files in `custom_components/yamaha_soundbar` to your `<config directory>/custom_components/yamaha_soundbar/` directory.
 
-#### 2. Restart Home-Assistant.
-#### 3. Add the configuration to your configuration.yaml.
-#### 4. Restart Home-Assistant again.
+#### 2. Restart Home Assistant.
+#### 3. Add Yamaha Soundbar from Settings > Devices & services > Add integration.
+
+If Home Assistant discovers a supported LinkPlay soundbar, confirm the discovered device. Otherwise, select Yamaha Soundbar and enter its host or IP address.
 
 ### Configuration
 
-```yaml
-# Example configuration.yaml entry
-media_player:
-  - platform: yamaha_soundbar
-    host: 192.168.1.11
-    name: My Sound Bar # To name your sources (optional)
-    sources:
-      {
-        'HDMI': 'TV', 
-        'optical': 'Plexamp', 
-        'bluetooth': 'Bluetooth',
-      }
-```
+Existing YAML platform configuration is imported into Home Assistant integration entries on startup. After confirming the imported entries, remove the old `media_player` platform block from `configuration.yaml`.
+
+Use the integration's **Configure** action to edit source labels, volume step, Icecast metadata, multiroom behavior, LED behavior, and the optional Last.fm API key.
 
 ### Sound settings service
 

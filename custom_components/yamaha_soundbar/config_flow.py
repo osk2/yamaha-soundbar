@@ -1,0 +1,359 @@
+"""Config flow for Yamaha Soundbar."""
+
+import logging
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigFlow, OptionsFlow
+from homeassistant.const import CONF_HOST, CONF_NAME
+from homeassistant.core import callback
+from homeassistant.helpers import config_validation as cv
+
+from . import DOMAIN
+from .media_player import (
+    CONF_ANNOUNCE_VOLUME_INCREASE,
+    CONF_COMMONSOURCES,
+    CONF_ICECAST_METADATA,
+    CONF_LASTFM_API_KEY,
+    CONF_LEDOFF,
+    CONF_MULTIROOM_WIFIDIRECT,
+    CONF_SOURCE_IGNORE,
+    CONF_SOURCES,
+    CONF_UUID,
+    CONF_VOLUME_STEP,
+    DEFAULT_ANNOUNCE_VOLUME_INCREASE,
+    DEFAULT_ICECAST_UPDATE,
+    DEFAULT_LEDOFF,
+    DEFAULT_MULTIROOM_WIFIDIRECT,
+    DEFAULT_VOLUME_STEP,
+    SOURCES,
+    YamahaDeviceConnectionError,
+    async_get_device_info,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+ICECAST_METADATA_OPTIONS = ['Off', 'StationName', 'StationNameSongTitle']
+OPTION_KEYS = (
+    CONF_ANNOUNCE_VOLUME_INCREASE,
+    CONF_COMMONSOURCES,
+    CONF_ICECAST_METADATA,
+    CONF_LASTFM_API_KEY,
+    CONF_LEDOFF,
+    CONF_MULTIROOM_WIFIDIRECT,
+    CONF_SOURCE_IGNORE,
+    CONF_SOURCES,
+    CONF_VOLUME_STEP,
+)
+
+USER_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_HOST): cv.string,
+        vol.Optional(CONF_NAME): cv.string,
+    }
+)
+
+
+def _mapping_to_text(mapping):
+    """Convert a source mapping to editable one-per-line text."""
+    if isinstance(mapping, list):
+        merged = {}
+        for item in mapping:
+            if isinstance(item, dict):
+                merged.update(item)
+        mapping = merged
+    if not isinstance(mapping, dict):
+        return ''
+    return '\n'.join('{0}: {1}'.format(key, value) for key, value in mapping.items())
+
+
+def _text_to_mapping(text):
+    """Parse one source key and label per line."""
+    mapping = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        key, separator, label = line.partition(':')
+        if not separator or not key.strip() or not label.strip():
+            raise ValueError('Each source must be written as key: label')
+        mapping[key.strip()] = label.strip()
+    return mapping
+
+
+def _lines_to_list(text):
+    """Parse one ignored source per line."""
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Handle Yamaha Soundbar setup."""
+
+    VERSION = 1
+
+    def __init__(self):
+        """Initialize flow state."""
+        self._host = None
+        self._name = None
+        self._uuid = None
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        """Return the options flow."""
+        return YamahaSoundbarOptionsFlow(config_entry)
+
+    async def async_step_user(self, user_input=None):
+        """Handle manual setup."""
+        errors = {}
+        if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            abort_result = self._abort_if_host_configured(host)
+            if abort_result is not None:
+                return abort_result
+            try:
+                device_info = await async_get_device_info(host)
+            except YamahaDeviceConnectionError as error:
+                _LOGGER.debug("Could not validate Yamaha device at %s: %s", host, error)
+                errors['base'] = 'cannot_connect'
+            else:
+                return await self._async_create_device_entry(
+                    host,
+                    device_info,
+                    user_input.get(CONF_NAME),
+                    errors,
+                )
+
+        return self.async_show_form(
+            step_id='user',
+            data_schema=USER_SCHEMA,
+            errors=errors,
+        )
+
+    async def async_step_zeroconf(self, discovery_info):
+        """Handle a LinkPlay Zeroconf discovery."""
+        host = discovery_info.host
+        try:
+            device_info = await async_get_device_info(host)
+        except YamahaDeviceConnectionError as error:
+            _LOGGER.debug("Ignoring unsupported Zeroconf device at %s: %s", host, error)
+            return self.async_abort(reason='not_supported')
+
+        device_uuid = device_info.get('uuid')
+        if not device_uuid:
+            return self.async_abort(reason='no_unique_id')
+
+        self._host = host
+        self._name = device_info.get('DeviceName') or 'Yamaha Soundbar'
+        self._uuid = str(device_uuid)
+        self.context['title_placeholders'] = {'name': self._name}
+        await self.async_set_unique_id(self._uuid)
+        self._abort_if_unique_id_configured(
+            updates={CONF_HOST: host, CONF_UUID: self._uuid}
+        )
+        abort_result = self._abort_if_host_configured(host)
+        if abort_result is not None:
+            return abort_result
+        return await self.async_step_zeroconf_confirm()
+
+    async def async_step_zeroconf_confirm(self, user_input=None):
+        """Ask the user to confirm a discovered soundbar."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title=self._name,
+                data={
+                    CONF_HOST: self._host,
+                    CONF_NAME: self._name,
+                    CONF_UUID: self._uuid,
+                },
+            )
+
+        return self.async_show_form(
+            step_id='zeroconf_confirm',
+            description_placeholders={'name': self._name},
+            data_schema=vol.Schema({}),
+        )
+
+    async def async_step_import(self, user_input):
+        """Import existing YAML configuration into a config entry."""
+        host = user_input[CONF_HOST]
+        abort_result = self._abort_if_host_configured(host)
+        if abort_result is not None:
+            return abort_result
+        device_uuid = user_input.get(CONF_UUID)
+        name = user_input.get(CONF_NAME)
+
+        if not device_uuid:
+            try:
+                device_info = await async_get_device_info(host)
+            except YamahaDeviceConnectionError as error:
+                _LOGGER.warning(
+                    "Importing YAML-configured Yamaha device %s without API identity: %s",
+                    host,
+                    error,
+                )
+            else:
+                device_uuid = device_info.get('uuid')
+                name = name or device_info.get('DeviceName')
+
+        name = name or 'Yamaha Soundbar'
+        unique_id = str(device_uuid) if device_uuid else 'yaml:{0}'.format(host)
+        await self.async_set_unique_id(unique_id)
+        self._abort_if_unique_id_configured()
+        abort_result = self._abort_if_host_configured(host)
+        if abort_result is not None:
+            return abort_result
+
+        entry_data = {
+            CONF_HOST: host,
+            CONF_NAME: name,
+            CONF_UUID: str(device_uuid) if device_uuid else '',
+        }
+        for key in OPTION_KEYS:
+            if key in user_input:
+                entry_data[key] = user_input[key]
+        _LOGGER.info("Importing legacy YAML configuration for %s", host)
+        return self.async_create_entry(title=name, data=entry_data)
+
+    async def _async_create_device_entry(self, host, device_info, requested_name, errors):
+        """Create a config entry for a validated Yamaha device."""
+        device_uuid = device_info.get('uuid')
+        if not device_uuid:
+            errors['base'] = 'no_unique_id'
+            return self.async_show_form(
+                step_id='user',
+                data_schema=USER_SCHEMA,
+                errors=errors,
+            )
+
+        unique_id = str(device_uuid)
+        await self.async_set_unique_id(unique_id)
+        self._abort_if_unique_id_configured(
+            updates={CONF_HOST: host, CONF_UUID: unique_id}
+        )
+        abort_result = self._abort_if_host_configured(host)
+        if abort_result is not None:
+            return abort_result
+
+        name = requested_name or device_info.get('DeviceName') or 'Yamaha Soundbar'
+        return self.async_create_entry(
+            title=name,
+            data={CONF_HOST: host, CONF_NAME: name, CONF_UUID: unique_id},
+        )
+
+    def _abort_if_host_configured(self, host):
+        """Abort duplicate setup for an existing host."""
+        for entry in self._async_current_entries():
+            if entry.data.get(CONF_HOST) != host:
+                continue
+            return self.async_abort(reason='already_configured')
+        return None
+
+
+class YamahaSoundbarOptionsFlow(OptionsFlow):
+    """Manage Yamaha Soundbar options."""
+
+    def __init__(self, config_entry):
+        """Initialize the options flow."""
+        self.config_entry = config_entry
+
+    async def async_step_init(self, user_input=None):
+        """Manage integration options."""
+        current = dict(self.config_entry.data)
+        current.update(self.config_entry.options)
+        errors = {}
+
+        if user_input is not None:
+            try:
+                sources = _text_to_mapping(user_input[CONF_SOURCES])
+                common_sources = _text_to_mapping(user_input[CONF_COMMONSOURCES])
+            except ValueError:
+                errors['base'] = 'invalid_sources'
+            else:
+                return self.async_create_entry(
+                    title='',
+                    data={
+                        CONF_ANNOUNCE_VOLUME_INCREASE: user_input[
+                            CONF_ANNOUNCE_VOLUME_INCREASE
+                        ],
+                        CONF_COMMONSOURCES: common_sources,
+                        CONF_ICECAST_METADATA: user_input[CONF_ICECAST_METADATA],
+                        CONF_LASTFM_API_KEY: user_input[CONF_LASTFM_API_KEY],
+                        CONF_LEDOFF: user_input[CONF_LEDOFF],
+                        CONF_MULTIROOM_WIFIDIRECT: user_input[
+                            CONF_MULTIROOM_WIFIDIRECT
+                        ],
+                        CONF_SOURCE_IGNORE: _lines_to_list(
+                            user_input[CONF_SOURCE_IGNORE]
+                        ),
+                        CONF_SOURCES: sources,
+                        CONF_VOLUME_STEP: user_input[CONF_VOLUME_STEP],
+                    },
+                )
+
+        defaults = {
+            CONF_ANNOUNCE_VOLUME_INCREASE: current.get(
+                CONF_ANNOUNCE_VOLUME_INCREASE, DEFAULT_ANNOUNCE_VOLUME_INCREASE
+            ),
+            CONF_COMMONSOURCES: _mapping_to_text(
+                current.get(CONF_COMMONSOURCES, {})
+            ),
+            CONF_ICECAST_METADATA: current.get(
+                CONF_ICECAST_METADATA, DEFAULT_ICECAST_UPDATE
+            ),
+            CONF_LASTFM_API_KEY: current.get(CONF_LASTFM_API_KEY, ''),
+            CONF_LEDOFF: current.get(CONF_LEDOFF, DEFAULT_LEDOFF),
+            CONF_MULTIROOM_WIFIDIRECT: current.get(
+                CONF_MULTIROOM_WIFIDIRECT, DEFAULT_MULTIROOM_WIFIDIRECT
+            ),
+            CONF_SOURCE_IGNORE: '\n'.join(
+                current.get(CONF_SOURCE_IGNORE, [])
+            ),
+            CONF_SOURCES: _mapping_to_text(current.get(CONF_SOURCES, SOURCES)),
+            CONF_VOLUME_STEP: current.get(CONF_VOLUME_STEP, DEFAULT_VOLUME_STEP),
+        }
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_ANNOUNCE_VOLUME_INCREASE,
+                    default=defaults[CONF_ANNOUNCE_VOLUME_INCREASE],
+                ): vol.All(int, vol.Range(min=0, max=50)),
+                vol.Required(
+                    CONF_COMMONSOURCES,
+                    default=defaults[CONF_COMMONSOURCES],
+                ): cv.string,
+                vol.Required(
+                    CONF_ICECAST_METADATA,
+                    default=defaults[CONF_ICECAST_METADATA],
+                ): vol.In(ICECAST_METADATA_OPTIONS),
+                vol.Required(
+                    CONF_LASTFM_API_KEY,
+                    default=defaults[CONF_LASTFM_API_KEY],
+                ): cv.string,
+                vol.Required(
+                    CONF_LEDOFF,
+                    default=defaults[CONF_LEDOFF],
+                ): cv.boolean,
+                vol.Required(
+                    CONF_MULTIROOM_WIFIDIRECT,
+                    default=defaults[CONF_MULTIROOM_WIFIDIRECT],
+                ): cv.boolean,
+                vol.Required(
+                    CONF_SOURCE_IGNORE,
+                    default=defaults[CONF_SOURCE_IGNORE],
+                ): cv.string,
+                vol.Required(
+                    CONF_SOURCES,
+                    default=defaults[CONF_SOURCES],
+                ): cv.string,
+                vol.Required(
+                    CONF_VOLUME_STEP,
+                    default=defaults[CONF_VOLUME_STEP],
+                ): vol.All(int, vol.Range(min=1, max=25)),
+            }
+        )
+        return self.async_show_form(
+            step_id='init',
+            data_schema=schema,
+            errors=errors,
+        )

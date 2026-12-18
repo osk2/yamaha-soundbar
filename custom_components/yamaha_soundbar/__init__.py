@@ -12,6 +12,16 @@ from homeassistant.helpers import config_validation as cv
 
 DOMAIN = 'yamaha_soundbar'
 
+
+class YamahaData:
+    """Data shared by configured Yamaha soundbars."""
+
+    def __init__(self):
+        """Initialize shared integration data."""
+        self.entities = []
+        self.update_unsubscribers = {}
+
+
 SERVICE_JOIN = 'join'
 SERVICE_UNJOIN = 'unjoin'
 SERVICE_PRESET = 'preset'
@@ -87,6 +97,7 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup(hass, config):
     """Handle service configuration."""
+    hass.data.setdefault(DOMAIN, YamahaData())
 
     async def async_service_handle(service):
         """Handle services."""
@@ -190,3 +201,32 @@ async def async_setup(hass, config):
         DOMAIN, SERVICE_SOUND, async_service_handle, schema=SOUND_SERVICE_SCHEMA)
 
     return True
+
+
+async def async_setup_entry(hass, entry):
+    """Set up a configured Yamaha soundbar."""
+    hass.data.setdefault(DOMAIN, YamahaData())
+    await hass.config_entries.async_forward_entry_setup(entry, 'media_player')
+    hass.data[DOMAIN].update_unsubscribers[entry.entry_id] = entry.add_update_listener(
+        async_reload_entry
+    )
+    return True
+
+
+async def async_unload_entry(hass, entry):
+    """Unload a configured Yamaha soundbar."""
+    unload_ok = await hass.config_entries.async_unload_platforms(
+        entry, ['media_player']
+    )
+    if unload_ok:
+        unsubscribe = hass.data[DOMAIN].update_unsubscribers.pop(
+            entry.entry_id, None
+        )
+        if unsubscribe is not None:
+            unsubscribe()
+    return unload_ok
+
+
+async def async_reload_entry(hass, entry):
+    """Reload a soundbar after its options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
