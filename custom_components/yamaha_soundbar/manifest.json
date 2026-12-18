@@ -6,6 +6,9 @@
     "tts",
     "media_source"
   ],
+  "categories": [
+    "media_entertainment.speakers_audio"
+  ],
   "codeowners": [
     "@osk2",
     "@catduckgnaf"
