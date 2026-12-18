@@ -15,8 +15,9 @@ Tested on Yamaha YAS-109 & YAS-209, any Yamaha soundbar based on Linkplay A118 s
  - Install manually: copy all files in `custom_components/yamaha_soundbar` to your `<config directory>/custom_components/yamaha_soundbar/` directory.
 
 #### 2. Restart Home-Assistant.
-#### 3. Add the configuration to your configuration.yaml.
-#### 4. Restart Home-Assistant again.
+#### 3. Add Yamaha Soundbar from Settings > Devices & services > Add integration.
+
+If Home Assistant discovers a supported LinkPlay soundbar, confirm the discovered device. Otherwise, select Yamaha Soundbar and enter its host or IP address.
 
 ## Upgrading from version 3.1.9 and earlier.
 
@@ -26,19 +27,11 @@ If you are upgrading from version 3.1.9 or earlier:
 
 ### Configuration
 
-```yaml
-# Example configuration.yaml entry
-media_player:
-  - platform: yamaha_soundbar
-    host: 192.168.1.11
-    name: My Sound Bar # To name your sources (optional)
-    sources:
-      {
-        'HDMI': 'TV', 
-        'optical': 'Plexamp', 
-        'bluetooth': 'Bluetooth',
-      }
-```
+Devices are configured through the Home Assistant UI. The integration validates the device before creating its entry and uses the device name when available.
+
+When upgrading an installation that already has `media_player: - platform: yamaha_soundbar` in `configuration.yaml`, Home Assistant imports its host, name, UUID, and settings into integration entries. After confirming the imported entries, remove the old YAML platform block.
+
+Use the integration's **Configure** action to edit source labels, volume step, Icecast metadata, multiroom behavior, LED behavior, and the optional Last.fm API key.
 
 ### Sound settings service
 
@@ -68,9 +61,9 @@ Current sound settings are exposed as media player attributes (`clear_voice`, `s
 
 ## Todo
 
-1. Proper integration with config_flow
-2. Add on/off support
-3. Add other API features 
+1. Validate autodiscovery across supported soundbar models.
+2. Add on/off support.
+3. Add other API features.
 
 ## License
 
