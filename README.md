@@ -66,6 +66,26 @@ data:
 
 Current sound settings are exposed as media player attributes (`clear_voice`, `surround`, `bass_extension`, `subwoofer_volume`, `power_saving`, `sound_program`) for template entities and automations.
 
+## Running tests
+
+The test dependencies pin Home Assistant 2022.6.0 and Python 3.9. For a fresh environment, use an installed Python 3.9 interpreter (often `python3` on macOS); skip environment creation if `.venv` already exists. Confirm the active environment reports Python 3.9.x:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python --version  # Confirm this reports Python 3.9.x
+python -m pip install -r requirements_test.txt
+ruff check tests
+ruff format --check tests
+python -m pytest
+```
+
+On macOS with a newer Xcode compiler, installing the historical `lru-dict` dependency may need:
+
+```bash
+CFLAGS="-Wno-error=incompatible-function-pointer-types" python -m pip install -r requirements_test.txt
+```
+
 ## Todo
 
 1. Proper integration with config_flow
