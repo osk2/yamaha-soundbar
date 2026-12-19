@@ -24,6 +24,9 @@ class Entity:
     def __init__(self, entity_id):
         self.entity_id = entity_id
         self.async_set_sound = AsyncMock()
+        self.async_play_track = AsyncMock()
+        self.async_unjoin_me = AsyncMock()
+        self.is_master = False
 
 
 class ServiceTargetsTest(unittest.IsolatedAsyncioTestCase):
@@ -61,3 +64,24 @@ class ServiceTargetsTest(unittest.IsolatedAsyncioTestCase):
     async def test_sound_target_is_required(self):
         with self.assertRaises(vol.Invalid):
             await self.hass.services.call("sound_settings", {"mute": True})
+
+    async def test_exact_entity_match_not_substring(self):
+        self.second.entity_id = self.first.entity_id + "_extra"
+        await self.hass.services.call("sound_settings", {
+            "entity_id": self.second.entity_id, "mute": True,
+        })
+        self.first.async_set_sound.assert_not_awaited()
+        self.second.async_set_sound.assert_awaited_once()
+
+    async def test_play_track_multiple_targets(self):
+        await self.hass.services.call("play_track", {
+            "entity_id": [self.first.entity_id, self.second.entity_id],
+            "track": "example",
+        })
+        self.first.async_play_track.assert_awaited_once()
+        self.second.async_play_track.assert_awaited_once()
+
+    async def test_omitted_unjoin_target_preserves_all(self):
+        await self.hass.services.call("unjoin", {})
+        self.first.async_unjoin_me.assert_awaited_once()
+        self.second.async_unjoin_me.assert_awaited_once()
