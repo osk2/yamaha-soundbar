@@ -4,7 +4,11 @@
 
 This component allows you to control Yamaha soundbar.
 
-Tested on Yamaha YAS-109 & YAS-209, any Yamaha soundbar based on Linkplay A118 should be supported as well. (These include ATS-1090, ATS-2090, SR-X40A, SR-X50A, ATS-X500, Please make an issue in Github if you have a different model and it's not working, or even better if it is, so we can update the compatibility list.)
+Tested on the Yamaha YAS-109 and YAS-209. Other Linkplay A118 soundbars, including the ATS-1090 and ATS-2090, may also work; please report your experience in an issue.
+
+The SR-X40A, SR-X50A and ATS-X500 use a different Linkplay API and are not supported by this integration. For the SR-X40A, see [ha-yamaha-srx40a](https://github.com/SpaceRichard/ha-yamaha-srx40a); that project has not verified the other models.
+
+MusicCast models such as the YAS-706 can use Home Assistant's built-in [Yamaha MusicCast integration](https://www.home-assistant.io/integrations/yamaha_musiccast/).
 
 ## Installation
 
