@@ -1,0 +1,63 @@
+"""Regression tests for the service schema-to-handler targeting path."""
+import unittest
+from unittest.mock import AsyncMock
+
+import voluptuous as vol
+
+from custom_components.yamaha_soundbar import DOMAIN, async_setup
+
+
+class Services:
+    def __init__(self):
+        self.registered = {}
+
+    def async_register(self, domain, service, handler, schema):
+        self.registered[service] = (handler, schema)
+
+    async def call(self, service, data):
+        handler, schema = self.registered[service]
+        call = type("Call", (), {"service": service, "data": schema(data)})()
+        await handler(call)
+
+
+class Entity:
+    def __init__(self, entity_id):
+        self.entity_id = entity_id
+        self.async_set_sound = AsyncMock()
+
+
+class ServiceTargetsTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.hass = type("Hass", (), {})()
+        self.hass.data = {}
+        self.hass.services = Services()
+        await async_setup(self.hass, {})
+        self.first = Entity("media_player.living_room")
+        self.second = Entity("media_player.bedroom")
+        self.hass.data[DOMAIN].entities = [self.first, self.second]
+
+    async def test_multiple_sound_targets(self):
+        await self.hass.services.call("sound_settings", {
+            "entity_id": [self.first.entity_id, self.second.entity_id],
+            "mute": True,
+        })
+        self.first.async_set_sound.assert_awaited_once()
+        self.second.async_set_sound.assert_awaited_once()
+
+    async def test_one_sound_target(self):
+        await self.hass.services.call("sound_settings", {
+            "entity_id": self.first.entity_id, "mute": True,
+        })
+        self.first.async_set_sound.assert_awaited_once()
+        self.second.async_set_sound.assert_not_awaited()
+
+    async def test_all_sound_targets(self):
+        await self.hass.services.call("sound_settings", {
+            "entity_id": "all", "mute": True,
+        })
+        self.first.async_set_sound.assert_awaited_once()
+        self.second.async_set_sound.assert_awaited_once()
+
+    async def test_sound_target_is_required(self):
+        with self.assertRaises(vol.Invalid):
+            await self.hass.services.call("sound_settings", {"mute": True})
