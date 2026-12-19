@@ -124,7 +124,8 @@ async def async_setup(hass, config):
                 _LOGGER.debug("**JOIN** set clients %s for master %s",
                               [e.entity_id for e in client_entities],
                               master[0].entity_id)
-                await master[0].async_join(client_entities)
+                if client_entities:
+                    await master[0].async_join(client_entities)
 
         elif service.service == SERVICE_UNJOIN:
             _LOGGER.debug("**UNJOIN** entities: %s", entities)
