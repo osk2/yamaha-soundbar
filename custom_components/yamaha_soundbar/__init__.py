@@ -206,7 +206,11 @@ async def async_setup(hass, config):
 async def async_setup_entry(hass, entry):
     """Set up a configured Yamaha soundbar."""
     hass.data.setdefault(DOMAIN, YamahaData())
-    await hass.config_entries.async_forward_entry_setup(entry, 'media_player')
+    if hasattr(hass.config_entries, 'async_forward_entry_setups'):
+        await hass.config_entries.async_forward_entry_setups(entry, ['media_player'])
+    else:
+        # Before 2022.8, awaiting a platform forward could deadlock.
+        hass.config_entries.async_setup_platforms(entry, ['media_player'])
     hass.data[DOMAIN].update_unsubscribers[entry.entry_id] = entry.add_update_listener(
         async_reload_entry
     )

@@ -1,10 +1,13 @@
 """Config-entry forwarding and unload lifecycle regression tests."""
 
 import asyncio
+from importlib.metadata import version
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+
+from homeassistant.config_entries import ConfigEntries
 
 from custom_components.yamaha_soundbar import (
     DOMAIN,
@@ -12,6 +15,15 @@ from custom_components.yamaha_soundbar import (
     async_setup_entry,
     async_unload_entry,
 )
+
+
+def test_installed_home_assistant_provides_expected_forwarding_api():
+    major, minor = (int(part) for part in version('homeassistant').split('.')[:2])
+    if (major, minor) < (2022, 8):
+        assert callable(getattr(ConfigEntries, 'async_setup_platforms', None))
+    else:
+        assert callable(getattr(ConfigEntries, 'async_forward_entry_setups', None))
+    assert callable(getattr(ConfigEntries, 'async_unload_platforms', None))
 
 
 @pytest.mark.asyncio

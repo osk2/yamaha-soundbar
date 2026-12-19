@@ -25,6 +25,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install test dependencies
-        run: python -m pip install "homeassistant==${{ matrix.homeassistant }}" 'pytest<9' 'pytest-asyncio<1'
+        run: python -m pip install "homeassistant==${{ matrix.homeassistant }}" 'pycares<5' 'pytest<9' 'pytest-asyncio<1'
       - name: Test forwarding and unload
         run: python -m pytest -q tests/test_entry_forwarding.py
