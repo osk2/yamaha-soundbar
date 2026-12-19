@@ -2791,12 +2791,16 @@ class YamahaDevice(MediaPlayerEntity):
         if media_metadata is None:
             return
 
+        try:
+            xml_tree = ET.fromstring(media_metadata)
+        except (ET.ParseError, TypeError):
+            _LOGGER.debug("Invalid UPnP media metadata for %s", self.entity_id)
+            return
+
         self._media_title = None
         self._media_album = None
         self._media_artist = None
         self._media_image_url = None
-
-        xml_tree = ET.fromstring(media_metadata)
 
         xml_path = "{urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/}item/"
         title_xml_path = "{http://purl.org/dc/elements/1.1/}title"
@@ -2806,7 +2810,7 @@ class YamahaDevice(MediaPlayerEntity):
         radiosub_xml_path = "{http://purl.org/dc/elements/1.1/}subtitle"
 
         if radio:
-            title = xml_tree.find("{0}{1}".format(xml_path, radiosub_xml_path)).text
+            title = xml_tree.findtext("{0}{1}".format(xml_path, radiosub_xml_path)) or ""
             if title.find(' - ') != -1:
                 titles = title.split(' - ')
                 self._media_artist = string.capwords(titles[0].strip())
@@ -2814,13 +2818,13 @@ class YamahaDevice(MediaPlayerEntity):
             else:
                 self._media_title = string.capwords(title.strip())
         else:
-            self._media_title = xml_tree.find("{0}{1}".format(xml_path, title_xml_path)).text
-            self._media_artist = xml_tree.find("{0}{1}".format(xml_path, artist_xml_path)).text
-            self._media_album = xml_tree.find("{0}{1}".format(xml_path, album_xml_path)).text
+            self._media_title = xml_tree.findtext("{0}{1}".format(xml_path, title_xml_path)) or None
+            self._media_artist = xml_tree.findtext("{0}{1}".format(xml_path, artist_xml_path)) or None
+            self._media_album = xml_tree.findtext("{0}{1}".format(xml_path, album_xml_path)) or None
 
-        self._media_image_url = xml_tree.find("{0}{1}".format(xml_path, image_xml_path)).text
+        self._media_image_url = xml_tree.findtext("{0}{1}".format(xml_path, image_xml_path)) or None
 
-        if not validators.url(self._media_image_url):
+        if self._media_image_url and not validators.url(self._media_image_url):
             self._media_image_url = None
 
     async def async_tracklist_via_upnp(self, media):
@@ -2851,14 +2855,18 @@ class YamahaDevice(MediaPlayerEntity):
         if media_metadata is None:
             return
 
-        xml_tree = ET.fromstring(media_metadata)
+        try:
+            xml_tree = ET.fromstring(media_metadata)
+        except (ET.ParseError, TypeError):
+            _LOGGER.debug("Invalid UPnP queue metadata for %s", self.entity_id)
+            return
 
         trackq = []
         for playlist in xml_tree:
             for tracks in playlist:
                 for track in tracks:
                     if track.tag == 'URL':
-                        if rootdir in track.text:
+                        if track.text and rootdir in track.text:
                             tracku = track.text.replace(rootdir, '')
                             trackq.append(tracku)
 
@@ -2892,7 +2900,11 @@ class YamahaDevice(MediaPlayerEntity):
             _LOGGER.debug("GetKeyMapping UPNP error: %s", self.entity_id)
             return
 
-        xml_tree = ET.fromstring(preset_map)
+        try:
+            xml_tree = ET.fromstring(preset_map)
+        except (ET.ParseError, TypeError):
+            _LOGGER.debug("Invalid UPnP preset map for %s", self.entity_id)
+            return
 
         if xml_tree.find('Key'+presetnum) is None:
             _LOGGER.error("Preset Map error: %s num: %s. Please create a Spotify preset first with the mobile app for this player. Tree: %s", self.entity_id, presetnum, preset_map)
