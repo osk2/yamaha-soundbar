@@ -46,6 +46,18 @@ class GroupTargetsTest(unittest.IsolatedAsyncioTestCase):
         await self.hass.services.call("join", {"master": self.master.entity_id, "entity_id": []})
         self.master.async_join.assert_not_awaited()
 
+    async def test_join_with_no_matching_clients_does_not_change_master(self):
+        for target in ("none", "media_player.missing", self.master.entity_id):
+            with self.subTest(target=target):
+                self.master.async_join.reset_mock()
+                await self.hass.services.call("join", {"master": self.master.entity_id, "entity_id": target})
+                self.master.async_join.assert_not_awaited()
+
+    async def test_join_with_master_as_only_registered_entity_does_not_change_master(self):
+        self.hass.data[DOMAIN].entities = [self.master]
+        await self.hass.services.call("join", {"master": self.master.entity_id})
+        self.master.async_join.assert_not_awaited()
+
     async def test_omitted_join_targets_all_other_entities(self):
         await self.hass.services.call("join", {"master": self.master.entity_id})
         self.master.async_join.assert_awaited_once_with([self.client])
