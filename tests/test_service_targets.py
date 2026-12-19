@@ -81,6 +81,17 @@ class ServiceTargetsTest(unittest.IsolatedAsyncioTestCase):
         self.first.async_play_track.assert_awaited_once()
         self.second.async_play_track.assert_awaited_once()
 
+    async def test_empty_and_none_targets_do_not_select_devices(self):
+        for target in ([], "none"):
+            for service, payload in (("sound_settings", {"mute": True}),
+                                     ("play_track", {"track": "example"})):
+                with self.subTest(target=target, service=service):
+                    await self.hass.services.call(service, {"entity_id": target, **payload})
+                    self.first.async_set_sound.assert_not_awaited()
+                    self.second.async_set_sound.assert_not_awaited()
+                    self.first.async_play_track.assert_not_awaited()
+                    self.second.async_play_track.assert_not_awaited()
+
     async def test_omitted_unjoin_target_preserves_all(self):
         await self.hass.services.call("unjoin", {})
         self.first.async_unjoin_me.assert_awaited_once()
