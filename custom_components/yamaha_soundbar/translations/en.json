@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Yamaha Soundbar",
+        "description": "Enter the host or IP address of your Yamaha soundbar.",
+        "data": {
+          "host": "Host",
+          "name": "Name"
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Discovered Yamaha Soundbar",
+        "description": "Do you want to add {name} to Home Assistant?"
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to a Yamaha soundbar at this host.",
+      "no_unique_id": "The device did not provide a unique identifier."
+    },
+    "abort": {
+      "already_configured": "This Yamaha soundbar is already configured.",
+      "no_unique_id": "The discovered device did not provide a unique identifier.",
+      "not_supported": "The discovered device did not respond as a supported Yamaha soundbar."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Yamaha Soundbar settings",
+        "description": "Configure sources and integration behavior.",
+        "data": {
+          "announce_volume_increase": "Announce volume increase",
+          "common_sources": "Common sources (one key: label per line)",
+          "icecast_metadata": "Icecast metadata",
+          "lastfm_api_key": "Last.fm API key",
+          "led_off": "Turn off device LED",
+          "multiroom_wifidirect": "Use Wi-Fi Direct for multiroom",
+          "source_ignore": "Ignored sources (one per line)",
+          "sources": "Source labels (one key: label per line)",
+          "volume_step": "Volume step"
+        }
+      }
+    },
+    "error": {
+      "invalid_sources": "Enter each source as key: label, with one source per line."
+    }
+  }
+}
