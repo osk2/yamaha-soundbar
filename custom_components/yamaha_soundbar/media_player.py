@@ -164,20 +164,13 @@ def _as_bool_or_raw(value):
         return value
 
 
-def _power_saving_when_on(sound_data):
-    """Return the "power saving" value the soundbar reports while it is on.
-
-    Despite the name, 1 means on for the YAS-109 and ATS-1090. The YAS-209
-    was reported to work the other way around (issue #38).
-    """
-    model = str(sound_data.get('Model name', '')).upper()
-    return not model.startswith(('YAS-209', 'ATS-2090'))
-
-
 def _is_standby(sound_data):
-    """Return whether the soundbar reports that it is in standby."""
-    value = _as_bool_or_raw(sound_data.get('power saving'))
-    return isinstance(value, bool) and value != _power_saving_when_on(sound_data)
+    """Return whether the soundbar reports that it is in standby.
+
+    Despite the name, Yamaha Linkplay A118 soundbars report "power saving"
+    as 1 when on and 0 when in standby.
+    """
+    return _as_bool_or_raw(sound_data.get('power saving')) is False
 
 
 def _as_int_or_raw(value):
@@ -1685,6 +1678,7 @@ class YamahaDevice(MediaPlayerEntity):
             self._media_image_url = None
             self._ice_skip_throt = True
             self._unav_throttle = False
+            self._sound_statdata_updated_at = None
             if media_type == MediaType.URL:
                 self._media_uri = media_id
                 self._media_uri_final = media_id_final
@@ -1744,6 +1738,7 @@ class YamahaDevice(MediaPlayerEntity):
                     self._icecast_name = None
                     self._media_image_url = None
                     self._ice_skip_throt = True
+                    self._sound_statdata_updated_at = None
                     if self._slave_list is not None:
                         for slave in self._slave_list:
                             await slave.async_set_source(source)
@@ -1761,6 +1756,7 @@ class YamahaDevice(MediaPlayerEntity):
                     self._trackc = None
                     self._position_updated_at = utcnow()
                     self._idletime_updated_at = self._position_updated_at
+                    self._sound_statdata_updated_at = None
                     if self._slave_list is not None:
                         for slave in self._slave_list:
                             await slave.async_set_source(source)
@@ -1873,11 +1869,11 @@ class YamahaDevice(MediaPlayerEntity):
 
     async def async_turn_on(self):
         """Turn the soundbar on."""
-        await self.async_set_sound({"power_saving": _power_saving_when_on(self._sound_statdata)})
+        await self.async_set_sound({"power_saving": True})
 
     async def async_turn_off(self):
         """Put the soundbar in standby."""
-        await self.async_set_sound({"power_saving": not _power_saving_when_on(self._sound_statdata)})
+        await self.async_set_sound({"power_saving": False})
 
     async def async_toggle(self):
         """Toggle power state."""
