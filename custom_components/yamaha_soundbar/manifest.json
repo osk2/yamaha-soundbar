@@ -20,7 +20,6 @@
   "issue_tracker": "https://github.com/osk2/yamaha-soundbar/issues",
   "requirements": [
     "async-upnp-client>=0.27",
-    "validators~=0.12",
     "chardet>=4.0.0"
   ],
   "version": "3.4.0",
