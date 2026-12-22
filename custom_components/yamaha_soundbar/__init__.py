@@ -78,12 +78,12 @@ SNAP_SERVICE_SCHEMA = vol.Schema({
 })
 
 PLYTRK_SERVICE_SCHEMA = vol.Schema({
-    vol.Required(ATTR_ENTITY_ID): cv.entity_id,
+    vol.Required(ATTR_ENTITY_ID): cv.comp_entity_ids,
     vol.Required(ATTR_TRACK): cv.template
 })
 
 SOUND_SERVICE_SCHEMA = vol.Schema({
-    vol.Required(ATTR_ENTITY_ID): cv.entity_id,
+    vol.Required(ATTR_ENTITY_ID): cv.comp_entity_ids,
     vol.Optional(ATTR_SOUND): cv.string,
     vol.Optional(ATTR_SUB): int,
     vol.Optional(ATTR_SURROUND): cv.boolean,
