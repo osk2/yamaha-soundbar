@@ -106,6 +106,22 @@ async def test_standby_wins_over_selected_input(bar, mode):
     assert player.state != MediaPlayerState.OFF
 
 
+@pytest.mark.parametrize("status_value", ["play", "load", "pause"])
+@pytest.mark.parametrize("mode", ["0", "10", "41"])
+async def test_standby_wins_over_player_status(bar, mode, status_value):
+    """Standby must show as off whatever the player status is."""
+    player, status, sound = bar
+    status["mode"] = mode
+    status["status"] = status_value
+    sound["power saving"] = "0"
+    await refresh(player)
+    assert player.state == MediaPlayerState.OFF
+
+    sound["power saving"] = "1"
+    await refresh(player)
+    assert player.state != MediaPlayerState.OFF
+
+
 async def test_first_update_without_device_details(hass):
     """An idle soundbar must not fail when its details are unavailable."""
 

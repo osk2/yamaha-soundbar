@@ -938,8 +938,8 @@ class YamahaDevice(MediaPlayerEntity):
                 self._state = MediaPlayerState.PLAYING
                 self._media_title = self._source
 
-            # A selected input would otherwise look active while in standby.
-            if self._player_statdata['status'] == 'stop' and _is_standby(self._sound_statdata):
+            # A selected input or player status would otherwise look active while in standby.
+            if _is_standby(self._sound_statdata):
                 self._state = MediaPlayerState.OFF
 
             if self._playing_spotify and self._state == MediaPlayerState.IDLE:
