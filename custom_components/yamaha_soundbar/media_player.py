@@ -243,6 +243,7 @@ class YamahaDeviceConnectionError(Exception):
 
 
 _DEVICE_SSL_CONTEXT = None
+_DEVICE_SSL_CONTEXT_LOCK = asyncio.Lock()
 
 
 def _create_device_ssl_context():
@@ -258,7 +259,11 @@ async def _async_get_device_ssl_context(hass):
     """Return the shared SSL context, reading the certificate only once."""
     global _DEVICE_SSL_CONTEXT
     if _DEVICE_SSL_CONTEXT is None:
-        _DEVICE_SSL_CONTEXT = await hass.async_add_executor_job(_create_device_ssl_context)
+        async with _DEVICE_SSL_CONTEXT_LOCK:
+            if _DEVICE_SSL_CONTEXT is None:
+                _DEVICE_SSL_CONTEXT = await hass.async_add_executor_job(
+                    _create_device_ssl_context
+                )
     return _DEVICE_SSL_CONTEXT
 
 

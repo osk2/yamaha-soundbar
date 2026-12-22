@@ -65,6 +65,34 @@ def use_session(**kwargs):
     return session, patch(f"{MODULE}.async_get_clientsession", return_value=session)
 
 
+async def test_concurrent_first_calls_load_certificate_once(hass):
+    """Overlapping first calls must share one certificate load."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = []
+
+    async def slow_executor(func, *args):
+        calls.append(func)
+        started.set()
+        await release.wait()
+        return func(*args)
+
+    hass.async_add_executor_job = slow_executor
+    create = Mock(return_value=object())
+    with patch(f"{MODULE}._create_device_ssl_context", create):
+        tasks = [
+            asyncio.create_task(media_player._async_get_device_ssl_context(hass))
+            for _ in range(3)
+        ]
+        await started.wait()
+        await asyncio.sleep(0)
+        release.set()
+        results = await asyncio.gather(*tasks)
+    create.assert_called_once()
+    assert len(calls) == 1
+    assert len({id(result) for result in results}) == 1
+
+
 async def test_requests_share_session_and_load_certificate_once(player):
     """Polling must not reload the certificate."""
     session, patched = use_session(
