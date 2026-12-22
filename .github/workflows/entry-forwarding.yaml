@@ -1,0 +1,30 @@
+name: Config entry lifecycle
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  forwarding:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: '3.9'
+            homeassistant: '2022.6.0'
+          - python: '3.13'
+            homeassistant: '2025.6.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install test dependencies
+        run: python -m pip install "homeassistant==${{ matrix.homeassistant }}" 'pycares<5' 'pytest<9' 'pytest-asyncio<1'
+      - name: Test forwarding and unload
+        run: python -m pytest -q tests/test_entry_forwarding.py
