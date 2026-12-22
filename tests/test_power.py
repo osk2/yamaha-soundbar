@@ -106,14 +106,33 @@ async def test_standby_wins_over_selected_input(bar, mode):
     assert player.state != MediaPlayerState.OFF
 
 
-async def test_first_update_without_device_details(bar):
+async def test_first_update_without_device_details(hass):
     """An idle soundbar must not fail when its details are unavailable."""
-    player, _, sound = bar
-    sound["power saving"] = "1"
-    player._sound_statdata_updated_at = None
-    await player.async_update()
-    assert player._first_update is True
-    assert player.state != MediaPlayerState.OFF
+
+    async def call(self, cmd, jsn):
+        if cmd == "getPlayerStatus":
+            return dict(STATUS)
+        # Device details (YAMAHA_DATA_GET) and everything else fail.
+        return False
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="abc",
+        data={"host": "192.0.2.1", "name": "Test bar", "uuid": "abc"},
+    )
+    entry.add_to_hass(hass)
+    with patch.object(YamahaDevice, "async_call_yamaha_httpapi", call):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        player = hass.data[DOMAIN].players[entry.entry_id]
+        assert player._idletime_updated_at is not None
+
+        player._idletime_updated_at = utcnow() - timedelta(minutes=1)
+        player._sound_statdata_updated_at = None
+        await player.async_update()
+
+    assert player._sound_statdata == {}
+    assert player.state == MediaPlayerState.IDLE
 
 
 @pytest.mark.parametrize("data", [{}, {"power saving": "unknown"}])
