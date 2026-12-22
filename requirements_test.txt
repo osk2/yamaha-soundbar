@@ -1,0 +1,6 @@
+pytest-homeassistant-custom-component==0.13.181
+josepy==1.14.0
+ruff==0.17.8
+async-upnp-client>=0.27
+validators~=0.12
+chardet>=4.0.0,<5
