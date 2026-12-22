@@ -15,9 +15,9 @@ from custom_components.yamaha_soundbar import (
 )
 
 
-def test_setup_registers_services(hass):
+async def test_setup_registers_services(hass):
     """Register the integration's existing services during setup."""
-    assert hass.loop.run_until_complete(async_setup_component(hass, DOMAIN, {}))
+    assert await async_setup_component(hass, DOMAIN, {})
 
     for service in (
         SERVICE_JOIN,

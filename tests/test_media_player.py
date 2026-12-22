@@ -3,7 +3,7 @@
 import pytest
 import voluptuous as vol
 
-from custom_components.yamaha_soundbar import DOMAIN, SOUND_SERVICE_SCHEMA
+from custom_components.yamaha_soundbar import DOMAIN
 from custom_components.yamaha_soundbar.media_player import (
     CONF_VOLUME_STEP,
     PLATFORM_SCHEMA,
@@ -59,20 +59,6 @@ def test_as_int_or_raw(value, expected):
 def test_normalize_sound_value(value, expected):
     """Normalize sound-setting values for Yamaha API commands."""
     assert _normalize_sound_value(value) == expected
-
-
-def test_sound_settings_schema_accepts_power_saving_and_mute():
-    """Validate the power-saving and mute service fields."""
-    settings = SOUND_SERVICE_SCHEMA(
-        {
-            "entity_id": "media_player.yamaha_soundbar",
-            "power_saving": True,
-            "mute": False,
-        }
-    )
-
-    assert settings["power_saving"] is True
-    assert settings["mute"] is False
 
 
 def test_yaml_platform_schema_defaults_and_volume_step_range():

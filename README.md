@@ -68,12 +68,12 @@ Current sound settings are exposed as media player attributes (`clear_voice`, `s
 
 ## Running tests
 
-The test dependencies pin Home Assistant 2022.6.0 and Python 3.9. For a fresh environment, use an installed Python 3.9 interpreter (often `python3` on macOS); skip environment creation if `.venv` already exists. Confirm the active environment reports Python 3.9.x:
+The test dependencies pin Home Assistant 2024.11.0 and Python 3.12. For a fresh environment, use an installed Python 3.12 interpreter (often `python3.12` on macOS); skip environment creation if `.venv` already exists. Confirm the active environment reports Python 3.12.x:
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
-python --version  # Confirm this reports Python 3.9.x
+python --version  # Confirm this reports Python 3.12.x
 python -m pip install -r requirements_test.txt
 ruff check tests
 ruff format --check tests

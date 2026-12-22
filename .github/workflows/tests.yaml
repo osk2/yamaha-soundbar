@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - master
-      - adding-tests
   workflow_dispatch:
 
 permissions:
@@ -20,7 +19,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.9"
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements_test.txt
       - name: Install test dependencies
