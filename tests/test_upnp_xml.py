@@ -2,12 +2,11 @@
 
 import ast
 import logging
-import sys
 import types
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from unittest.mock import patch
+from urllib.parse import urlparse
 
 SOURCE = Path(__file__).parents[1] / "custom_components/yamaha_soundbar/media_player.py"
 METHODS = {
@@ -27,9 +26,18 @@ def load_methods():
         if isinstance(node, ast.AsyncFunctionDef) and node.name in METHODS
     ]
     assert len(methods) == len(METHODS)
-    module = ast.fix_missing_locations(ast.Module(body=methods, type_ignores=[]))
+    helpers = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_is_http_url"
+    ]
+    assert len(helpers) == 1
+    module = ast.fix_missing_locations(
+        ast.Module(body=helpers + methods, type_ignores=[])
+    )
     namespace = {
         "ET": ET,
+        "urlparse": urlparse,
         "_LOGGER": logging.getLogger(__name__),
         "ROOTDIR_USB": "/usb/",
     }
@@ -80,10 +88,7 @@ class UpnpXmlTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_malformed_metadata_preserves_previous_media(self):
         self.use_service({"GetMediaInfo": {"CurrentURIMetaData": "<broken"}})
-        with patch.dict(
-            sys.modules, {"validators": types.SimpleNamespace(url=lambda value: True)}
-        ):
-            await self.methods["async_update_via_upnp"](self.player)
+        await self.methods["async_update_via_upnp"](self.player)
         self.assertEqual(self.player._media_title, "old")
         self.assertEqual(self.player._media_album, "album")
         self.assertEqual(self.player._media_artist, "artist")
@@ -111,11 +116,7 @@ class UpnpXmlTests(unittest.IsolatedAsyncioTestCase):
             "<item><dc:title>Song</dc:title></item></DIDL-Lite>"
         )
         self.use_service({"GetMediaInfo": {"CurrentURIMetaData": xml}})
-        with patch.dict(
-            sys.modules,
-            {"validators": types.SimpleNamespace(url=lambda value: bool(value))},
-        ):
-            await self.methods["async_update_via_upnp"](self.player)
+        await self.methods["async_update_via_upnp"](self.player)
         self.assertEqual(
             (
                 self.player._media_title,
@@ -148,10 +149,7 @@ class UpnpXmlTests(unittest.IsolatedAsyncioTestCase):
             "</item></DIDL-Lite>"
         )
         service = self.use_service({"GetMediaInfo": {"CurrentURIMetaData": xml}})
-        with patch.dict(
-            sys.modules, {"validators": types.SimpleNamespace(url=lambda value: True)}
-        ):
-            await self.methods["async_update_via_upnp"](self.player)
+        await self.methods["async_update_via_upnp"](self.player)
         self.assertEqual(service.calls, ["GetMediaInfo"])
         self.assertEqual(
             (

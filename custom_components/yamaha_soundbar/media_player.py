@@ -6,7 +6,6 @@ https://github.com/osk2/yamaha-soundbar
 """
 
 import asyncio
-from asyncio import CancelledError
 import voluptuous as vol
 import os
 
@@ -14,13 +13,13 @@ from datetime import timedelta
 import logging
 from json import loads, dumps
 import binascii
+import http.client
 import urllib.request
+from urllib.parse import urljoin, urlparse
 import string
 import ssl
 import aiohttp
 from http import HTTPStatus
-from aiohttp.client_exceptions import ClientError
-from aiohttp.hdrs import CONNECTION, KEEP_ALIVE
 
 from async_upnp_client.client_factory import UpnpFactory
 from async_upnp_client.aiohttp import AiohttpRequester
@@ -43,6 +42,7 @@ from homeassistant.components.media_player import (
     PLATFORM_SCHEMA,
     MediaPlayerEntity,
     MediaPlayerEntityFeature,
+    MediaPlayerState,
     MediaType,
     MediaPlayerDeviceClass,
 )
@@ -65,10 +65,6 @@ from homeassistant.const import (
     CONF_HOST,
     CONF_NAME,
     CONF_PORT,
-    STATE_OFF,
-    STATE_IDLE,
-    STATE_PAUSED,
-    STATE_PLAYING,
     STATE_UNKNOWN,
     STATE_UNAVAILABLE,
 )
@@ -136,6 +132,8 @@ API_TIMEOUT = 2
 SCAN_INTERVAL = timedelta(seconds=3)
 SOUND_DATA_INTERVAL = timedelta(seconds=10)
 ICE_THROTTLE = timedelta(seconds=45)
+STREAM_USER_AGENT = 'VLC/3.0.16 LibVLC/3.0.16'
+MAX_STREAM_REDIRECTS = 10
 LFM_THROTTLE = timedelta(seconds=4)
 UNA_THROTTLE = timedelta(seconds=20)
 MROOM_UJWDIR = timedelta(seconds=20)
@@ -238,6 +236,63 @@ PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
 )
 
 
+class _IcyHTTPResponse(http.client.HTTPResponse):
+    """HTTP response that also accepts the "ICY 200 OK" status line."""
+
+    def _read_status(self):
+        if self.fp.peek(4)[:4] != b"ICY ":
+            return super()._read_status()
+        parts = self.fp.readline(1024).decode("latin1").split(None, 2)
+        reason = parts[2].strip() if len(parts) > 2 else ""
+        return "HTTP/1.0", int(parts[1]), reason
+
+
+class _IcyHTTPConnection(http.client.HTTPConnection):
+    response_class = _IcyHTTPResponse
+
+
+class _IcyHTTPSConnection(http.client.HTTPSConnection):
+    response_class = _IcyHTTPResponse
+
+
+class _IcyHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_IcyHTTPConnection, req)
+
+
+class _IcyHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_IcyHTTPSConnection, req)
+
+
+def _read_icecast(url, read_title):
+    """Return the station name and raw StreamTitle of a stream (blocking)."""
+    request = urllib.request.Request(url, headers={'Icy-MetaData': '1', 'User-Agent': STREAM_USER_AGENT})
+    opener = urllib.request.build_opener(_IcyHTTPHandler, _IcyHTTPSHandler)
+    with opener.open(request, timeout=10) as response:
+        icy_name = response.headers['icy-name']
+        metaint = response.headers['icy-metaint']
+        if not read_title or metaint is None:
+            return icy_name, None
+        for _ in range(10):  # title may be empty initially, try several times
+            response.read(int(metaint))  # skip to metadata
+            metadata_length = struct.unpack('B', response.read(1))[0] * 16  # length byte
+            metadata = response.read(metadata_length).rstrip(b'\0')
+            match = re.search(br"StreamTitle='(.*)';", metadata)
+            if match:
+                return icy_name, match.group(0)
+        return icy_name, None
+
+
+def _is_http_url(value):
+    """Return whether the value is an absolute HTTP(S) URL."""
+    try:
+        url = urlparse(value)
+        return url.scheme in ('http', 'https') and bool(url.hostname)
+    except ValueError:
+        return False
+
+
 class YamahaDeviceConnectionError(Exception):
     """Raised when a host does not return a valid Yamaha status response."""
 
@@ -312,7 +367,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         data.get(CONF_ANNOUNCE_VOLUME_INCREASE, DEFAULT_ANNOUNCE_VOLUME_INCREASE),
         data.get(CONF_LASTFM_API_KEY),
         uuid,
-        STATE_IDLE,
+        MediaPlayerState.IDLE,
         hass,
         entity_unique_id,
     )
@@ -596,7 +651,7 @@ class YamahaDevice(MediaPlayerEntity):
                 self._media_uri = None
                 self._media_uri_final = None
                 self._media_image_url = None
-                self._state = STATE_IDLE
+                self._state = MediaPlayerState.IDLE
                 return True
             else:
                 self._multiroom_unjoinat = None
@@ -638,7 +693,7 @@ class YamahaDevice(MediaPlayerEntity):
                 if device_status is not None:
                     if isinstance(device_status, dict):
                         if self._state == STATE_UNAVAILABLE:
-                            self._state = STATE_IDLE
+                            self._state = MediaPlayerState.IDLE
                         self._wifi_channel = device_status['WifiChannel']
                         self._ssid = binascii.hexlify(device_status['ssid'].encode('utf-8'))
                         self._ssid = self._ssid.decode()
@@ -733,31 +788,31 @@ class YamahaDevice(MediaPlayerEntity):
             }.get(self._player_statdata['loop'], RepeatMode.OFF)
 
             # self._state = {
-                # 'stop': STATE_IDLE,
-                # 'load': STATE_PLAYING,
-                # 'play': STATE_PLAYING,
-                # 'pause': STATE_PAUSED,
-            # }.get(self._player_statdata['status'], STATE_IDLE)
+                # 'stop': MediaPlayerState.IDLE,
+                # 'load': MediaPlayerState.PLAYING,
+                # 'play': MediaPlayerState.PLAYING,
+                # 'pause': MediaPlayerState.PAUSED,
+            # }.get(self._player_statdata['status'], MediaPlayerState.IDLE)
 
             if (self._player_statdata['mode'] in ['-1', '0'] or self._player_statdata['status'] == 'stop'):
                 if _as_bool_or_raw(self._sound_statdata.get('power saving')):
-                    self._state = STATE_OFF
+                    self._state = MediaPlayerState.OFF
                 elif utcnow() >= (self._idletime_updated_at + AUTOIDLE_STATE_TIMEOUT):
-                    self._state = STATE_IDLE
+                    self._state = MediaPlayerState.IDLE
                     self._media_uri_final = None
                     self._media_uri = None
                     #_LOGGER.debug("05 DETECTED %s, %s", self.entity_id, self._state)
             elif self._player_statdata['status'] in ['play', 'load']:
-                self._state = STATE_PLAYING
+                self._state = MediaPlayerState.PLAYING
                 #_LOGGER.debug("05 DETECTED %s, %s", self.entity_id, self._state)
             elif self._player_statdata['status'] == 'pause':
-                self._state = STATE_PAUSED
+                self._state = MediaPlayerState.PAUSED
                 #_LOGGER.debug("05 DETECTED %s, %s", self.entity_id, self._state)
 
             self._mass_position = int(int(self._player_statdata['curpos']) / 1000)
 
             if not self._playing_mass:
-                if self._state in [STATE_PLAYING, STATE_PAUSED]:
+                if self._state in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED]:
                     self._duration = int(int(self._player_statdata['totlen']) / 1000)
                     self._playhead_position = int(int(self._player_statdata['curpos']) / 1000)
                     #_LOGGER.debug("04 Update DUR, POS %s, %s, %s, %s, %s", self.entity_id, self._name, self._state, self._duration, self._playhead_position)
@@ -832,10 +887,10 @@ class YamahaDevice(MediaPlayerEntity):
             if self._source != 'Network' and not (self._playing_stream or self._playing_localfile or self._playing_spotify):
                 #_LOGGER.debug("08 Line Inputs: %s, %s", self.entity_id, self._name)
                 if self._source == 'Idle':
-                    self._state = STATE_IDLE
+                    self._state = MediaPlayerState.IDLE
                     self._media_title = None
                 else:
-                    self._state = STATE_PLAYING
+                    self._state = MediaPlayerState.PLAYING
                     self._media_title = self._source
 
                 self._media_artist = None
@@ -845,10 +900,10 @@ class YamahaDevice(MediaPlayerEntity):
 
             if self._player_statdata['mode'] in ['1', '2', '3']:
                 #_LOGGER.debug("08 Line Inputs name playing: %s, %s", self.entity_id, self._name)
-                self._state = STATE_PLAYING
+                self._state = MediaPlayerState.PLAYING
                 self._media_title = self._source
 
-            if self._playing_spotify and self._state == STATE_IDLE:
+            if self._playing_spotify and self._state == MediaPlayerState.IDLE:
                 self._source = None
 
             if self._spotify_paused_at != None:
@@ -858,14 +913,14 @@ class YamahaDevice(MediaPlayerEntity):
                     return
 
             if self._player_statdata['mode'] in ['11', '16'] and len(self._trackq) <= 0:
-                if int(self._player_statdata['curpos']) > 6000 and self._state == STATE_PLAYING:
+                if int(self._player_statdata['curpos']) > 6000 and self._state == MediaPlayerState.PLAYING:
                     await self.async_tracklist_via_upnp("USB")
 
             if self._playing_spotify:
                 #_LOGGER.debug("09 it's playing spotifty: %s, %s", self.entity_id, self._name)
-                if self._state != STATE_IDLE:
+                if self._state != MediaPlayerState.IDLE:
                     await self.async_update_via_upnp()
-                if self._state == STATE_PAUSED:
+                if self._state == MediaPlayerState.PAUSED:
                     if self._spotify_paused_at == None:
                         self._spotify_paused_at = utcnow()
                 else:
@@ -875,13 +930,13 @@ class YamahaDevice(MediaPlayerEntity):
                 # self._media_uri_final = None
 
             elif self._playing_webplaylist:
-                if self._state != STATE_IDLE:
+                if self._state != MediaPlayerState.IDLE:
                     self.async_update_via_upnp()
 
             else:
                 #_LOGGER.debug("09 it's playing something else: %s, %s", self.entity_id, self._name)
                 self._spotify_paused_at = None
-                if self._state not in [STATE_PLAYING, STATE_PAUSED]:
+                if self._state not in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED]:
                     self._media_title = None
                     self._media_artist = None
                     self._media_album = None
@@ -890,7 +945,7 @@ class YamahaDevice(MediaPlayerEntity):
                     if self._announce:
                         await self.async_restore()
 
-                if self._playing_localfile and self._state in [STATE_PLAYING, STATE_PAUSED] and not self._playing_tts and not self._playing_mass:
+                if self._playing_localfile and self._state in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED] and not self._playing_tts and not self._playing_mass:
                     #_LOGGER.debug("10 Update async_get_playerstatus_metadata FILE %s, %s", self.entity_id, self._name)
                     await self.async_get_playerstatus_metadata(self._player_statdata)
 
@@ -908,12 +963,12 @@ class YamahaDevice(MediaPlayerEntity):
                     else:
                         self._media_title = self._source
 
-                elif self._state == STATE_PLAYING and self._media_uri and int(self._player_statdata['totlen']) > 0 and not self._snapshot_active and not self._playing_tts and not self._playing_mediabrowser and not self._playing_mass:
+                elif self._state == MediaPlayerState.PLAYING and self._media_uri and int(self._player_statdata['totlen']) > 0 and not self._snapshot_active and not self._playing_tts and not self._playing_mediabrowser and not self._playing_mass:
                     #_LOGGER.debug("10 Update async_get_playerstatus_metadata media_URI %s, %s", self.entity_id, self._name)
                     if not self._nometa:
                         await self.async_get_playerstatus_metadata(self._player_statdata)
 
-                elif self._state == STATE_PLAYING and self._media_uri_final and int(self._player_statdata['totlen']) <= 0 and not self._snapshot_active and not self._playing_tts and not self._playing_mass:
+                elif self._state == MediaPlayerState.PLAYING and self._media_uri_final and int(self._player_statdata['totlen']) <= 0 and not self._snapshot_active and not self._playing_tts and not self._playing_mass:
                     #_LOGGER.debug("10 Update async_update_from_icecast FILE %s, %s", self.entity_id, self._name)
                     if self._ice_skip_throt:
                         await self.async_update_from_icecast(no_throttle=True)
@@ -921,7 +976,7 @@ class YamahaDevice(MediaPlayerEntity):
                     else:
                         await self.async_update_from_icecast()
 
-                elif self._state == STATE_PLAYING and self._playing_mediabrowser and self._media_source_uri is not None:
+                elif self._state == MediaPlayerState.PLAYING and self._playing_mediabrowser and self._media_source_uri is not None:
                     if not self._nometa:
                         await self.async_get_local_mediasource_metadata_from_path()
 
@@ -957,7 +1012,7 @@ class YamahaDevice(MediaPlayerEntity):
         if self._playing_tts or self._announce:
             return ICON_TTS
 
-        if self._state in [STATE_PAUSED, STATE_UNAVAILABLE, STATE_IDLE, STATE_UNKNOWN]:
+        if self._state in [MediaPlayerState.PAUSED, STATE_UNAVAILABLE, MediaPlayerState.IDLE, STATE_UNKNOWN]:
             return ICON_DEFAULT
 
         if self._muted:
@@ -972,7 +1027,7 @@ class YamahaDevice(MediaPlayerEntity):
         if self._source == "DLNA" or self._source == "Airplay" or self._source == "Spotify":
             return ICON_PUSHSTREAM
 
-        if self._state == STATE_PLAYING:
+        if self._state == MediaPlayerState.PLAYING:
             return ICON_PLAYING
 
         return ICON_DEFAULT
@@ -1029,7 +1084,7 @@ class YamahaDevice(MediaPlayerEntity):
             return self._features
 
         if self._playing_localfile or self._playing_spotify or self._playing_webplaylist:
-            if self._state in [STATE_PLAYING, STATE_PAUSED]:
+            if self._state in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED]:
                 self._features = (
                     MediaPlayerEntityFeature.SELECT_SOURCE 
                     | MediaPlayerEntityFeature.SELECT_SOUND_MODE 
@@ -1125,7 +1180,7 @@ class YamahaDevice(MediaPlayerEntity):
     @property
     def media_position_updated_at(self):
         """When the seek position was last updated."""
-        if not self._playing_liveinput and self._state == STATE_PLAYING:
+        if not self._playing_liveinput and self._state == MediaPlayerState.PLAYING:
             return self._position_updated_at
         else:
             return None
@@ -1335,7 +1390,7 @@ class YamahaDevice(MediaPlayerEntity):
     async def async_media_play(self):
         """Send media_play command to media player."""
         if not self._slave_mode:
-            if self._state == STATE_PAUSED:
+            if self._state == MediaPlayerState.PAUSED:
                 value = await self.async_call_yamaha_httpapi("setPlayerCmd:resume", None)
 
             elif self._prev_source != None:
@@ -1354,7 +1409,7 @@ class YamahaDevice(MediaPlayerEntity):
                 value = await self.async_call_yamaha_httpapi("setPlayerCmd:play", None)
 
             if value == "OK":
-                self._state = STATE_PLAYING
+                self._state = MediaPlayerState.PLAYING
                 self._unav_throttle = False
                 #self._playing_tts = False
                 self._position_updated_at = utcnow()
@@ -1383,7 +1438,7 @@ class YamahaDevice(MediaPlayerEntity):
                 self._idletime_updated_at = self._position_updated_at
                 if self._playing_spotify:
                     self._spotify_paused_at = utcnow()
-                self._state = STATE_PAUSED
+                self._state = MediaPlayerState.PAUSED
                 if self._slave_list is not None:
                     for slave in self._slave_list:
                         await slave.async_set_state(self._state)
@@ -1410,7 +1465,7 @@ class YamahaDevice(MediaPlayerEntity):
 
             value = await self.async_call_yamaha_httpapi("setPlayerCmd:stop", None)
             if value == "OK":
-                self._state = STATE_IDLE
+                self._state = MediaPlayerState.IDLE
                 self._playhead_position = 0
                 self._duration = 0
                 self._media_title = None
@@ -1550,7 +1605,7 @@ class YamahaDevice(MediaPlayerEntity):
                 else:
                     media_id_final = await self.async_detect_stream_url_redirection(media_id)
 
-                if self._fwvercheck(self._fw_ver) >= self._fwvercheck(FW_SLOW_STREAMS) and self._state == STATE_PLAYING:
+                if self._fwvercheck(self._fw_ver) >= self._fwvercheck(FW_SLOW_STREAMS) and self._state == MediaPlayerState.PLAYING:
                     await self.async_call_yamaha_httpapi("setPlayerCmd:pause", None)
 
                 if self._playing_spotify:  # disconnect from Spotify before playing new http source
@@ -1567,7 +1622,7 @@ class YamahaDevice(MediaPlayerEntity):
                     _LOGGER.warning("Failed to play media type music. Device: %s, Got response: %s, Media_Id: %s", self.entity_id, value, media_id)
                     return False
 
-            self._state = STATE_PLAYING
+            self._state = MediaPlayerState.PLAYING
             self._media_title = None
             self._media_artist = None
             self._media_album = None
@@ -1617,12 +1672,12 @@ class YamahaDevice(MediaPlayerEntity):
             if temp_source.startswith('http'):
                 temp_source_final = await self.async_detect_stream_url_redirection(temp_source)
 
-                if self._fwvercheck(self._fw_ver) >= self._fwvercheck(FW_SLOW_STREAMS) and self._state == STATE_PLAYING:
+                if self._fwvercheck(self._fw_ver) >= self._fwvercheck(FW_SLOW_STREAMS) and self._state == MediaPlayerState.PLAYING:
                     await self.async_call_yamaha_httpapi("setPlayerCmd:pause", None)  #recent firmwares don't stop the previous stream while loading the new one, can take several seconds
 
                 value = await self.async_call_yamaha_httpapi("setPlayerCmd:play:{0}".format(temp_source_final), None)
                 if value == "OK":
-                    self._state = STATE_PLAYING
+                    self._state = MediaPlayerState.PLAYING
                     self._playing_tts = False
                     self._playing_mass = False
                     self._source = source
@@ -1647,7 +1702,7 @@ class YamahaDevice(MediaPlayerEntity):
             else:
                 value = await self.async_call_yamaha_httpapi("setPlayerCmd:switchmode:{0}".format(temp_source), None)
                 if value == "OK":
-                    self._state = STATE_PLAYING
+                    self._state = MediaPlayerState.PLAYING
                     self._source = source
                     self._media_uri = None
                     self._media_uri_final = None
@@ -1776,7 +1831,7 @@ class YamahaDevice(MediaPlayerEntity):
 
     async def async_toggle(self):
         """Toggle power state."""
-        if _as_bool_or_raw(self._sound_statdata.get('power saving')) or self._state == STATE_OFF:
+        if _as_bool_or_raw(self._sound_statdata.get('power saving')) or self._state == MediaPlayerState.OFF:
             await self.async_turn_on()
         else:
             await self.async_turn_off()
@@ -1832,7 +1887,7 @@ class YamahaDevice(MediaPlayerEntity):
                 self._media_image_url = coverart_url
 
     def get_music_assistant_metadata(self, event):
-        if self._state in [STATE_PLAYING, STATE_PAUSED]:
+        if self._state in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED]:
             if event.data.get("type") == "queue_updated":
 
                 if event.data.get("data").get("current_item").get("media_type") == "radio":
@@ -1975,32 +2030,18 @@ class YamahaDevice(MediaPlayerEntity):
 
         #_LOGGER.debug('For: %s Looking for IceCast metadata in: %s', self._name, self._media_uri_final)
 
-        def NiceToICY(self):
-            class InterceptedHTTPResponse():
-                pass
-            import io
-            line = self.fp.readline().replace(b"ICY 200 OK\r\n", b"HTTP/1.0 200 OK\r\n")
-            InterceptedSelf = InterceptedHTTPResponse()
-            InterceptedSelf.fp = io.BufferedReader(io.BytesIO(line))
-            InterceptedSelf.debuglevel = self.debuglevel
-            InterceptedSelf._close_conn = self._close_conn
-            return ORIGINAL_HTTP_CLIENT_READ_STATUS(InterceptedSelf)
-
-        ORIGINAL_HTTP_CLIENT_READ_STATUS = urllib.request.http.client.HTTPResponse._read_status
-        urllib.request.http.client.HTTPResponse._read_status = NiceToICY
-
         try:
-            request = urllib.request.Request(self._media_uri_final, headers={'Icy-MetaData': '1','User-Agent': 'VLC/3.0.16 LibVLC/3.0.16'})  # request metadata
-            response = await self.hass.async_add_executor_job(urllib.request.urlopen, request)
-        except:  # (urllib.error.HTTPError)
-            _LOGGER.debug('For: %s Metadata error: %s', self._name, self._media_uri_final)
+            icy_name, title = await self.hass.async_add_executor_job(
+                _read_icecast, self._media_uri_final, self._icecast_meta != 'StationName'
+            )
+        except (OSError, ValueError, http.client.HTTPException, struct.error) as error:
+            _LOGGER.debug('For: %s Metadata error: %s (%s)', self._name, self._media_uri_final, error)
             self._media_title = None
             self._media_artist = None
             self._icecast_name = None
             self._media_image_url = None
             return True
 
-        icy_name = response.headers['icy-name']
         if icy_name is not None and icy_name != 'no name' and icy_name != 'Unspecified name' and icy_name != '-':
             try:  # 'latin1' # default: iso-8859-1 for mp3 and utf-8 for ogg streams
                 self._icecast_name = icy_name.encode('latin1').decode('utf-8')
@@ -2017,75 +2058,46 @@ class YamahaDevice(MediaPlayerEntity):
             self._media_image_url = None
             return True
 
-        icy_metaint_header = response.headers['icy-metaint']
-        if icy_metaint_header is not None:
-            metaint = int(icy_metaint_header)
-            for _ in range(10):  # title may be empty initially, try several times
-                response.read(metaint)  # skip to metadata
-                metadata_length = struct.unpack('B', response.read(1))[0] * 16  # length byte
-                metadata = response.read(metadata_length).rstrip(b'\0')
-                #_LOGGER.debug('For: %s found metadata: %s', self._name, metadata)
+        if title:
+            code_detect = chardet.detect(title)['encoding'] or 'utf-8'
+            title = title.decode(code_detect, errors='ignore')
+            titlek = title.split("';")
+            title = titlek[0]
+            titlem = title.split("='")
+            title = titlem[1]
+            #_LOGGER.debug('For: %s found decoded title: %s', self._name, title)
 
-                # extract title from the metadata
-                # m = re.search(br"StreamTitle='([^']*)';", metadata)
-                m = re.search(br"StreamTitle='(.*)';", metadata)
-                #_LOGGER.debug('For: %s found m: %s', self._name, m)
-                if m:
-                    title = m.group(0)
-                    #_LOGGER.debug('For: %s found title: %s', self._name, title)
-
-                    if title:
-                        code_detect = chardet.detect(title)['encoding']
-                        title = title.decode(code_detect, errors='ignore')
-                        titlek = title.split("';")
-                        title = titlek[0]
-                        titlem = title.split("='")
-                        title = titlem[1]
-                        #_LOGGER.debug('For: %s found decoded title: %s', self._name, title)
-
-                        title = re.sub(r'\[.*?\]\ *', '', title)  #  "\s*\[.*?\]\s*"," ",title)
-                        if title.find('~~~~~') != -1:  # for United Music Subasio servers
-                            titles = title.split('~')
-                            self._media_artist = string.capwords(titles[0].strip().strip('-'))
-                            self._media_title = string.capwords(titles[1].strip().strip('-'))
-                        elif title.find(' - ') != -1:  # for ordinary Icecast servers
-                            titles = title.split(' - ')
-                            self._media_artist = string.capwords(titles[0].strip().strip('-'))
-                            self._media_title = string.capwords(titles[1].strip().strip('-'))
-                        else:
-                            if self._icecast_name is not None:
-                                self._media_artist = '[' + self._icecast_name + ']'
-                            else:
-                                self._media_artist = None
-                            self._media_title = string.capwords(title)
-
-                        if self._media_artist == '-':
-                            self._media_artist = None
-                        if self._media_title == '-':
-                            self._media_title = None
-
-                        if self._media_artist is not None:
-                            self._media_artist.replace('/', ' / ')
-                            self._media_artist.replace('  ', ' ')
-
-                        if self._media_title is not None:
-                            self._media_title.replace('/', ' / ')
-                            self._media_title.replace('  ', ' ')
-
-                        break
+            title = re.sub(r'\[.*?\]\ *', '', title)  #  "\s*\[.*?\]\s*"," ",title)
+            if title.find('~~~~~') != -1:  # for United Music Subasio servers
+                titles = title.split('~')
+                self._media_artist = string.capwords(titles[0].strip().strip('-'))
+                self._media_title = string.capwords(titles[1].strip().strip('-'))
+            elif title.find(' - ') != -1:  # for ordinary Icecast servers
+                titles = title.split(' - ')
+                self._media_artist = string.capwords(titles[0].strip().strip('-'))
+                self._media_title = string.capwords(titles[1].strip().strip('-'))
+            else:
+                if self._icecast_name is not None:
+                    self._media_artist = '[' + self._icecast_name + ']'
                 else:
-                    if self._icecast_name is not None:
-                        self._media_title = self._icecast_name
-                    else:
-                        self._media_title = None
                     self._media_artist = None
-                    self._media_image_url = None
+                self._media_title = string.capwords(title)
+
+            if self._media_artist == '-':
+                self._media_artist = None
+            if self._media_title == '-':
+                self._media_title = None
+
+            if self._media_artist is not None:
+                self._media_artist.replace('/', ' / ')
+                self._media_artist.replace('  ', ' ')
+
+            if self._media_title is not None:
+                self._media_title.replace('/', ' / ')
+                self._media_title.replace('  ', ' ')
 
         else:
-            if self._icecast_name is not None:
-                self._media_title = self._icecast_name
-            else:
-                self._media_title = None
+            self._media_title = self._icecast_name
             self._media_artist = None
             self._media_image_url = None
 
@@ -2096,20 +2108,20 @@ class YamahaDevice(MediaPlayerEntity):
         if uri.find('tts_proxy') != -1 or self._announce: # skip redirect check for local TTS streams
             return uri
         _LOGGER.debug('For: %s detect URI redirect-from:   %s', self._name, uri)
-        redirect_detect = True
         check_uri = uri
+        websession = async_get_clientsession(self.hass)
         try:
-            while redirect_detect:
-                response_location = requests.head(check_uri, allow_redirects=False, headers={'User-Agent': 'VLC/3.0.16 LibVLC/3.0.16'})
-                #_LOGGER.debug('For: %s detecting URI redirect code: %s', self._name, str(response_location.status_code))
-                if response_location.status_code in [301, 302, 303, 307, 308] and 'Location' in response_location.headers:
-                    #_LOGGER.debug('For: %s detecting URI redirect location: %s', self._name, response_location.headers['Location'])
-                    check_uri = response_location.headers['Location']
-                else:
-                    #_LOGGER.debug('For: %s detecting URI redirect - result: %s', self._name, check_uri)
-                    redirect_detect = False
-        except:
-            pass
+            async with asyncio.timeout(10):
+                for _ in range(MAX_STREAM_REDIRECTS):
+                    async with websession.head(
+                        check_uri, allow_redirects=False, headers={'User-Agent': STREAM_USER_AGENT}
+                    ) as response:
+                        location = response.headers.get('Location')
+                        if response.status not in (301, 302, 303, 307, 308) or not location:
+                            break
+                        check_uri = urljoin(check_uri, location)
+        except (asyncio.TimeoutError, aiohttp.ClientError, ValueError) as error:
+            _LOGGER.debug('For: %s URI redirect check failed: %s', self._name, error)
 
         _LOGGER.debug('For: %s detect URI redirect - to:   %s', self._name, check_uri)
         return check_uri
@@ -2556,11 +2568,11 @@ class YamahaDevice(MediaPlayerEntity):
             self._snap_playhead_position = self._playhead_position
 
             if self._playing_localfile or self._playing_spotify or self._playing_webplaylist:
-                if self._state in [STATE_PLAYING, STATE_PAUSED]:
+                if self._state in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED]:
                     self._snap_seek = True
 
             elif self._playing_stream or self._playing_mediabrowser:
-                if self._state in [STATE_PLAYING, STATE_PAUSED] and self._playing_mediabrowser:
+                if self._state in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED] and self._playing_mediabrowser:
                     self._snap_seek = True
 
             _LOGGER.debug("For %s SNAPSHOT, source: %s, volume: %s, uri: %s, seek: %s, pos: %s", self.name, self._source, self._snap_volume, self._media_uri_final, self._snap_seek, self._playhead_position)
@@ -2584,7 +2596,7 @@ class YamahaDevice(MediaPlayerEntity):
                 self._snap_mass = True
                 self._snap_volume = int(self._volume)
 
-            elif self._state == STATE_IDLE:
+            elif self._state == MediaPlayerState.IDLE:
                 self._snap_volume = int(self._volume)
 
             elif switchinput and not self._playing_stream:
@@ -2655,7 +2667,7 @@ class YamahaDevice(MediaPlayerEntity):
                 self._media_source_uri = self._snap_media_source_uri
                 self._media_uri = self._snap_uri
                 self._nometa = self._snap_nometa
-                if self._snap_state in [STATE_PLAYING, STATE_PAUSED]:  # self._media_uri.find('tts_proxy') == -1
+                if self._snap_state in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED]:  # self._media_uri.find('tts_proxy') == -1
                     await self.async_play_media(MediaType.URL, self._media_uri)
                 self._snapshot_active = False
                 self._snap_uri = None
@@ -2664,12 +2676,12 @@ class YamahaDevice(MediaPlayerEntity):
                 await self.async_call_yamaha_httpapi("setPlayerCmd:vol:{0}".format(str(self._snap_volume)), None)
                 self._snap_volume = 0
 
-            if self._snap_state in [STATE_PLAYING, STATE_PAUSED]:
+            if self._snap_state in [MediaPlayerState.PLAYING, MediaPlayerState.PAUSED]:
                 await asyncio.sleep(0.5)
                 if self._snap_seek and self._snap_playhead_position > 0:
                     _LOGGER.debug("Seekin'")
                     await self.async_call_yamaha_httpapi("setPlayerCmd:seek:{0}".format(str(self._snap_playhead_position)), None)
-                    if self._snap_state == STATE_PAUSED:
+                    if self._snap_state == MediaPlayerState.PAUSED:
                         await self.async_media_pause()
 
             self._snap_state = STATE_UNKNOWN
@@ -2702,7 +2714,7 @@ class YamahaDevice(MediaPlayerEntity):
                 _LOGGER.warning("Failed to play media track by name. Device: %s, Got response: %s", self.entity_id, value)
                 return False
             else:
-                self._state = STATE_PLAYING
+                self._state = MediaPlayerState.PLAYING
                 self._playing_tts = False
                 self._media_title = None
                 self._media_artist = None
@@ -2773,7 +2785,6 @@ class YamahaDevice(MediaPlayerEntity):
 
     async def async_update_via_upnp(self):
         """Update track info via UPNP."""
-        import validators
         radio = False
 
         if self._upnp_device is None:
@@ -2790,7 +2801,7 @@ class YamahaDevice(MediaPlayerEntity):
             self._media_uri_final = media_info.get('TrackSource')
             media_metadata = media_info.get('CurrentURIMetaData')
             #_LOGGER.debug("GetMediaInfo for: %s, UPNP media_metadata:%s", self.entity_id, media_info)
-        except:
+        except Exception:
             _LOGGER.warning("GetMediaInfo/CurrentURIMetaData UPNP error: %s", self.entity_id)
 
         if media_metadata is None:
@@ -2829,7 +2840,7 @@ class YamahaDevice(MediaPlayerEntity):
 
         self._media_image_url = xml_tree.findtext("{0}{1}".format(xml_path, image_xml_path)) or None
 
-        if self._media_image_url and not validators.url(self._media_image_url):
+        if self._media_image_url and not _is_http_url(self._media_image_url):
             self._media_image_url = None
 
     async def async_tracklist_via_upnp(self, media):
@@ -2854,7 +2865,7 @@ class YamahaDevice(MediaPlayerEntity):
             media_info = await self._service.action("BrowseQueue").async_call(QueueName=queuename)
             media_metadata = media_info.get('QueueContext')
             #_LOGGER.debug("PlayQueue for: %s, UPNP media_metadata:%s", self.entity_id, media_info)
-        except:
+        except Exception:
             _LOGGER.debug("PlayQueue/QueueContext UPNP error, media not present?: %s", self.entity_id)
 
         if media_metadata is None:
@@ -2901,7 +2912,7 @@ class YamahaDevice(MediaPlayerEntity):
         try:
             preset_map = await self._service.action("GetKeyMapping").async_call()
             preset_map = preset_map.get('QueueContext')
-        except:
+        except Exception:
             _LOGGER.debug("GetKeyMapping UPNP error: %s", self.entity_id)
             return
 
@@ -2921,21 +2932,21 @@ class YamahaDevice(MediaPlayerEntity):
 
         try:
             xml_tree.find('Key'+presetnum+'/Name').text = "Snapshot set by Home Assistant ("+result+")_#~" + tme
-        except:
+        except AttributeError:
             data=xml_tree.find('Key'+presetnum)
             snap=ET.SubElement(data,'Name')
             snap.text = "Snapshot set by Home Assistant ("+result+")_#~" + tme
 
         try:
             xml_tree.find('Key'+presetnum+'/Source').text = "SPOTIFY"
-        except:
+        except AttributeError:
             data=xml_tree.find('Key'+presetnum)
             snap=ET.SubElement(data,'Source')
             snap.text = "SPOTIFY"
 
         try:
             xml_tree.find('Key'+presetnum+'/PicUrl').text = "https://brands.home-assistant.io/_/media_player/icon.png"
-        except:
+        except AttributeError:
             data=xml_tree.find('Key'+presetnum)
             snap=ET.SubElement(data,'PicUrl')
             snap.text = "https://brands.home-assistant.io/_/media_player/icon.png"
@@ -2944,7 +2955,7 @@ class YamahaDevice(MediaPlayerEntity):
 
         try:
             await self._service.action("SetKeyMapping").async_call(QueueContext=preset_map)
-        except:
+        except Exception:
             _LOGGER.debug("SetKeyMapping UPNP error: %s, %s", self.entity_id, preset_map)
             return
 
