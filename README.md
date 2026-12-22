@@ -77,7 +77,7 @@ data:
   surround: true
 ```
 
-To turn the soundbar on or off, use the media player's own power actions. `power_saving` is the raw device value, and its meaning depends on the model: on the YAS-109, `true` is on and `false` is standby.
+To turn the soundbar on or off, use the media player's own power actions. `power_saving` is the raw device value: despite the name, `true` is on and `false` is standby.
 
 ## Troubleshooting
 

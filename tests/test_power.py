@@ -30,8 +30,8 @@ STATUS = {
 MODELS = [
     ("YAS-109", "1", "0"),
     ("ATS-1090", "1", "0"),
-    ("YAS-209", "0", "1"),
-    ("ATS-2090", "0", "1"),
+    ("YAS-209", "1", "0"),
+    ("ATS-2090", "1", "0"),
 ]
 
 
@@ -49,6 +49,17 @@ async def bar(hass):
             return dict(sound)
         if cmd == "getPlayerStatus":
             return dict(status)
+        if cmd.startswith("setPlayerCmd:switchmode:"):
+            target = cmd.split(":", 2)[2]
+            mode = {"bluetooth": "41", "optical": "43", "HDMI": "49"}.get(target, "0")
+            status["mode"] = mode
+            sound["power saving"] = "1"
+            return "OK"
+        if cmd.startswith("setPlayerCmd:play:"):
+            status["mode"] = "10"
+            status["status"] = "play"
+            sound["power saving"] = "1"
+            return "OK"
         return False
 
     entry = MockConfigEntry(
@@ -155,3 +166,79 @@ async def test_first_update_without_device_details(hass):
 def test_missing_power_value_is_not_standby(data):
     """Do not report off when the soundbar does not say so."""
     assert _is_standby(data) is False
+
+
+@pytest.mark.parametrize(
+    ("mode", "status_value"),
+    [
+        ("41", "stop"),
+        ("43", "stop"),
+        ("10", "play"),
+    ],
+)
+async def test_yas_209_active_keeps_volume_level(hass, bar, mode, status_value):
+    """An active YAS-209 must not be forced off or lose volume_level."""
+    player, status, sound = bar
+    sound.update({"Model name": "YAS-209", "power saving": "1"})
+    status.update({"mode": mode, "status": status_value})
+    await refresh(player)
+    player.async_write_ha_state()
+    await hass.async_block_till_done()
+
+    assert player.state == MediaPlayerState.PLAYING
+    state = hass.states.get(player.entity_id)
+    assert state.state == MediaPlayerState.PLAYING
+    assert state.attributes["volume_level"] == 0.6
+
+
+async def test_select_source_refreshes_stale_standby_state(hass, bar):
+    """Switching source from standby must bypass stale cached sound data."""
+    player, _, sound = bar
+    sound.update({"Model name": "YAS-209", "power saving": "0"})
+    await refresh(player)
+    assert player.state == MediaPlayerState.OFF
+
+    player._sound_statdata_updated_at = utcnow()
+    await hass.services.async_call(
+        "media_player",
+        "select_source",
+        {"entity_id": player.entity_id, "source": "Bluetooth"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get(player.entity_id)
+    assert state.state == MediaPlayerState.PLAYING
+    assert "volume_level" in state.attributes
+
+
+async def test_play_media_refreshes_stale_standby_state(hass, bar):
+    """Starting media from standby must bypass stale cached sound data."""
+    player, _, sound = bar
+    sound.update({"Model name": "YAS-209", "power saving": "0"})
+    await refresh(player)
+    assert player.state == MediaPlayerState.OFF
+
+    player._sound_statdata_updated_at = utcnow()
+
+    async def no_redirect(self, url):
+        return url
+
+    with patch.object(YamahaDevice, "async_detect_stream_url_redirection", no_redirect):
+        await hass.services.async_call(
+            "media_player",
+            "play_media",
+            {
+                "entity_id": player.entity_id,
+                "media_content_type": "music",
+                "media_content_id": "http://example.com/stream.mp3",
+            },
+            blocking=True,
+        )
+    await player.async_update()
+    player.async_write_ha_state()
+    await hass.async_block_till_done()
+
+    state = hass.states.get(player.entity_id)
+    assert player.state == MediaPlayerState.PLAYING
+    assert "volume_level" in state.attributes
