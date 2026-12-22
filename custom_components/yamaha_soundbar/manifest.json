@@ -29,6 +29,6 @@
       "modelDescription": "Yamaha soundbar"
     }
   ],
-  "version": "3.4.0",
+  "version": "3.5.0",
   "zeroconf": ["_yamaha-linkplay._tcp.local.", "_linkplay._tcp.local."]
 }
