@@ -7,13 +7,11 @@ https://github.com/osk2/yamaha-soundbar
 
 import asyncio
 from asyncio import CancelledError
-import async_timeout
 import voluptuous as vol
 import os
 
 from datetime import timedelta
 import logging
-import socket
 from json import loads, dumps
 import binascii
 import urllib.request
@@ -49,7 +47,7 @@ from homeassistant.components.media_player import (
     MediaPlayerDeviceClass,
 )
 
-from homeassistant.components import media_source
+from homeassistant.components import media_source, persistent_notification
 from homeassistant.components.media_player.browse_media import (
     async_process_play_media_url,
 )
@@ -244,28 +242,40 @@ class YamahaDeviceConnectionError(Exception):
     """Raised when a host does not return a valid Yamaha status response."""
 
 
-async def async_get_device_info(host):
+_DEVICE_SSL_CONTEXT = None
+
+
+def _create_device_ssl_context():
+    """Load the client certificate the soundbar API requires (blocking)."""
+    ssl_ctx = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
+    ssl_ctx.load_cert_chain(os.path.join(os.path.dirname(__file__), CONF_CERT_FILENAME))
+    ssl_ctx.check_hostname = False
+    ssl_ctx.verify_mode = ssl.CERT_NONE
+    return ssl_ctx
+
+
+async def _async_get_device_ssl_context(hass):
+    """Return the shared SSL context, reading the certificate only once."""
+    global _DEVICE_SSL_CONTEXT
+    if _DEVICE_SSL_CONTEXT is None:
+        _DEVICE_SSL_CONTEXT = await hass.async_add_executor_job(_create_device_ssl_context)
+    return _DEVICE_SSL_CONTEXT
+
+
+async def async_get_device_info(hass, host):
     """Get device identity from the Yamaha status API."""
     url = "https://{0}/httpapi.asp?command=getStatusEx".format(host)
-    certpath = os.path.join(os.path.dirname(__file__), CONF_CERT_FILENAME)
 
     try:
-        loop = asyncio.get_running_loop()
-        ssl_ctx = await loop.run_in_executor(
-            None, ssl.create_default_context, ssl.Purpose.SERVER_AUTH
-        )
-        await loop.run_in_executor(None, ssl_ctx.load_cert_chain, certpath)
-        ssl_ctx.check_hostname = False
-        ssl_ctx.verify_mode = ssl.CERT_NONE
-        connector = aiohttp.TCPConnector(ssl_context=ssl_ctx)
-        async with aiohttp.ClientSession(connector=connector) as websession:
-            async with async_timeout.timeout(10):
-                async with websession.get(url) as response:
-                    if response.status != HTTPStatus.OK:
-                        raise YamahaDeviceConnectionError(
-                            "Unexpected status code: {0}".format(response.status)
-                        )
-                    data = await response.json(content_type=None)
+        ssl_ctx = await _async_get_device_ssl_context(hass)
+        websession = async_get_clientsession(hass, verify_ssl=False)
+        async with asyncio.timeout(10):
+            async with websession.get(url, ssl=ssl_ctx) as response:
+                if response.status != HTTPStatus.OK:
+                    raise YamahaDeviceConnectionError(
+                        "Unexpected status code: {0}".format(response.status)
+                    )
+                data = await response.json(content_type=None)
     except YamahaDeviceConnectionError:
         raise
     except (asyncio.TimeoutError, aiohttp.ClientError, OSError, ValueError) as error:
@@ -463,42 +473,30 @@ class YamahaDevice(MediaPlayerEntity):
             timeout = API_TIMEOUT
 
         try:
-            loop = asyncio.get_event_loop()
-            dirname = os.path.dirname(__file__)
-            certpath = os.path.join(dirname, CONF_CERT_FILENAME)
-            ssl_ctx = await loop.run_in_executor(None, ssl.create_default_context, ssl.Purpose.SERVER_AUTH)
-            await loop.run_in_executor(None, ssl_ctx.load_cert_chain, certpath)
-            ssl_ctx.check_hostname = False
-            ssl_ctx.verify_mode = ssl.CERT_NONE
-            conn = aiohttp.TCPConnector(ssl_context=ssl_ctx)
-            websession = aiohttp.ClientSession(connector=conn)
-            async with async_timeout.timeout(timeout):
-                response = await websession.get(url)
+            ssl_ctx = await _async_get_device_ssl_context(self.hass)
+            websession = async_get_clientsession(self.hass, verify_ssl=False)
+            async with asyncio.timeout(timeout):
+                async with websession.get(url, ssl=ssl_ctx) as response:
+                    if response.status != HTTPStatus.OK:
+                        _LOGGER.error(
+                            "For: %s (%s) async get failed, response code: %s Full message: %s",
+                            self._name,
+                            self._host,
+                            response.status,
+                            response,
+                        )
+                        return False
+                    if jsn:
+                        return await response.json(content_type=None)
+                    data = await response.text()
 
-        except (asyncio.TimeoutError, aiohttp.ClientError) as error:
+        except (asyncio.TimeoutError, aiohttp.ClientError, ValueError) as error:
             _LOGGER.warning(
                 "Failed async communicating with YamahaDevice (httpapi) '%s': %s", self._name, type(error)
             )
             return False
 
-        finally:
-            await websession.close()
-
-        if response.status == HTTPStatus.OK:
-            if jsn:
-                data = await response.json(content_type=None)
-            else:
-                data = await response.text()
-                _LOGGER.debug("For: %s  cmd: %s  resp: %s", self._name, cmd, data)
-        else:
-            _LOGGER.error(
-                "For: %s (%s) async get failed, response code: %s Full message: %s",
-                self._name,
-                self._host,
-                response.status,
-                response,
-            )
-            return False
+        _LOGGER.debug("For: %s  cmd: %s  resp: %s", self._name, cmd, data)
         return data
 
     async def async_call_yamaha_tcpuart(self, cmd):
@@ -509,12 +507,14 @@ class YamahaDevice(MediaPlayerEntity):
         CMHX = ' '.join(hex(ord(c))[2:] for c in cmd)
         data = None
         _LOGGER.debug("For: %s Sending to %s TCP UART command: %s", self._name, self._host, cmd)
+        writer = None
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                s.settimeout(API_TIMEOUT)
-                s.connect((self._host, TCPPORT))
-                s.send(bytes.fromhex(HED1 + LENC + HED2 + CMHX))
-                data = str(repr(s.recv(1024))).encode().decode("unicode-escape")
+            async with asyncio.timeout(API_TIMEOUT):
+                reader, writer = await asyncio.open_connection(self._host, TCPPORT)
+            async with asyncio.timeout(API_TIMEOUT):
+                writer.write(bytes.fromhex(HED1 + LENC + HED2 + CMHX))
+                await writer.drain()
+                data = str(repr(await reader.read(1024))).encode().decode("unicode-escape")
 
             pos = data.find("AXX")
             if pos == -1:
@@ -522,14 +522,14 @@ class YamahaDevice(MediaPlayerEntity):
 
             data = data[pos:(len(data)-2)]
             _LOGGER.debug("For: %s Received from %s TCP UART command result: %s", self._name, self._host, data)
-            try:
-                s.close()
-            except:
-                pass
 
-        except socket.error as ex:
+        except (asyncio.TimeoutError, OSError) as ex:
             _LOGGER.debug("For: %s Error sending TCP UART command: %s with %s", self._name, cmd, ex)
             data = None
+
+        finally:
+            if writer is not None:
+                writer.close()
 
         return data
 
@@ -2113,7 +2113,7 @@ class YamahaDevice(MediaPlayerEntity):
         """Parse an M3U playlist URL for actual streams, and return the first one"""
         try:
             websession = async_get_clientsession(self.hass)
-            async with async_timeout.timeout(10):
+            async with asyncio.timeout(10):
                 response = await websession.get(playlist)
 
         except (asyncio.TimeoutError, aiohttp.ClientError) as error:
@@ -2154,7 +2154,7 @@ class YamahaDevice(MediaPlayerEntity):
         """Parse a PLS playlist URL for actual streams, and return the first one"""
         try:
             websession = async_get_clientsession(self.hass)
-            async with async_timeout.timeout(10):
+            async with asyncio.timeout(10):
                 response = await websession.get(playlist)
 
         except (asyncio.TimeoutError, aiohttp.ClientError) as error:
@@ -2534,7 +2534,7 @@ class YamahaDevice(MediaPlayerEntity):
         _LOGGER.debug("Player %s executed command: %s, result: %s", self.entity_id, command, value)
 
         if notif:
-            self.hass.components.persistent_notification.async_create("<b>Executed command:</b><br>{0}<br><b>Result:</b><br>{1}".format(command, value), title=self.entity_id)
+            persistent_notification.async_create(self.hass, "<b>Executed command:</b><br>{0}<br><b>Result:</b><br>{1}".format(command, value), title=self.entity_id)
 
     async def async_snapshot(self, switchinput):
         """Snapshot the current input source and the volume level of it """
@@ -2887,8 +2887,8 @@ class YamahaDevice(MediaPlayerEntity):
             media_info = await self._service.action("SetSpotifyPreset").async_call(KeyIndex=int(presetnum))
             _LOGGER.debug("PlayQueue/SetSpotifyPreset for: %s, UPNP media_info:%s", self.entity_id, media_info)
             result = str(media_info.get('Result'))
-        except:
-            _LOGGER.debug("SetSpotifyPreset UPNP error for: %s, presetnum: %s, result: %s", self.entity_id, presetnum, result)
+        except Exception as error:
+            _LOGGER.debug("SetSpotifyPreset UPNP error for: %s, presetnum: %s, error: %s", self.entity_id, presetnum, error)
             return
 
         preset_map = dict()
@@ -2908,7 +2908,7 @@ class YamahaDevice(MediaPlayerEntity):
 
         if xml_tree.find('Key'+presetnum) is None:
             _LOGGER.error("Preset Map error: %s num: %s. Please create a Spotify preset first with the mobile app for this player. Tree: %s", self.entity_id, presetnum, preset_map)
-            self.hass.components.persistent_notification.async_create("<b>Preset Map error:</b><br><br><br>This player can't store presets yet!<br>Please create a preset first manually with the mobile app for this player and then try again.", title=self.entity_id)
+            persistent_notification.async_create(self.hass, "<b>Preset Map error:</b><br><br><br>This player can't store presets yet!<br>Please create a preset first manually with the mobile app for this player and then try again.", title=self.entity_id)
             return
 
         import time

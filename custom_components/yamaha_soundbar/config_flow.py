@@ -112,7 +112,7 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
             if abort_result is not None:
                 return abort_result
             try:
-                device_info = await async_get_device_info(host)
+                device_info = await async_get_device_info(self.hass, host)
             except YamahaDeviceConnectionError as error:
                 _LOGGER.debug("Could not validate Yamaha device at %s: %s", host, error)
                 errors['base'] = 'cannot_connect'
@@ -134,7 +134,7 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle a LinkPlay Zeroconf discovery."""
         host = discovery_info.host
         try:
-            device_info = await async_get_device_info(host)
+            device_info = await async_get_device_info(self.hass, host)
         except YamahaDeviceConnectionError as error:
             _LOGGER.debug("Ignoring unsupported Zeroconf device at %s: %s", host, error)
             return self.async_abort(reason='not_supported')
@@ -185,7 +185,7 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if not device_uuid:
             try:
-                device_info = await async_get_device_info(host)
+                device_info = await async_get_device_info(self.hass, host)
             except YamahaDeviceConnectionError as error:
                 _LOGGER.warning(
                     "Importing YAML-configured Yamaha device %s without API identity: %s",
