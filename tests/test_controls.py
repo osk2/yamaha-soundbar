@@ -11,7 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.yamaha_soundbar import DOMAIN
+from custom_components.yamaha_soundbar import DOMAIN, get_players
 from custom_components.yamaha_soundbar.media_player import YamahaDevice
 
 SOUND = {
@@ -44,14 +44,14 @@ async def bar(hass):
     )
     entry.add_to_hass(hass)
     with (
-        patch.object(YamahaDevice, "async_update", AsyncMock()),
+        patch.object(YamahaDevice, "async_poll", AsyncMock()),
         patch.object(YamahaDevice, "async_call_yamaha_httpapi", call),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        player = hass.data[DOMAIN].players[entry.entry_id]
+        player = entry.runtime_data.player
         player._sound_statdata = dict(SOUND)
-        player.async_write_ha_state()
+        player.coordinator.async_update_listeners()
         await hass.async_block_till_done()
         yield player, device, entry
 
@@ -78,7 +78,7 @@ async def test_controls_follow_player(hass, bar):
         assert hass.states.get(entity_id(hass, domain, key)).state == state
 
     player._sound_statdata = {**SOUND, "clear voice": "0"}
-    player.async_write_ha_state()
+    player.coordinator.async_update_listeners()
     await hass.async_block_till_done()
     assert hass.states.get(entity_id(hass, "switch", "clear_voice")).state == "off"
 
@@ -159,7 +159,7 @@ async def test_missing_setting_is_unavailable(hass, bar):
     """Only the setting a model does not report becomes unavailable."""
     player, _, _ = bar
     player._sound_statdata = {k: v for k, v in SOUND.items() if k != "3D surround"}
-    player.async_write_ha_state()
+    player.coordinator.async_update_listeners()
     await hass.async_block_till_done()
     surround = hass.states.get(entity_id(hass, "switch", "surround"))
     voice = hass.states.get(entity_id(hass, "switch", "clear_voice"))
@@ -168,6 +168,9 @@ async def test_missing_setting_is_unavailable(hass, bar):
 
 async def test_unload_removes_player(hass, bar):
     """Unload every platform."""
-    _, _, entry = bar
+    player, _, entry = bar
+    coordinator = player.coordinator
+    assert get_players(hass) == [player]
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert entry.entry_id not in hass.data[DOMAIN].players
+    assert coordinator.player is None
+    assert get_players(hass) == []

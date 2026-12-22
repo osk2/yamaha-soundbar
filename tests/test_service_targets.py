@@ -1,11 +1,12 @@
 """Regression tests for the service schema-to-handler targeting path."""
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import voluptuous as vol
 
-from custom_components.yamaha_soundbar import DOMAIN, async_setup
+from custom_components.yamaha_soundbar import async_setup
 
 
 class Services:
@@ -21,6 +22,18 @@ class Services:
         await handler(call)
 
 
+class ConfigEntries:
+    """Provide one loaded config entry per player."""
+
+    players = ()
+
+    def async_loaded_entries(self, domain):
+        return [
+            SimpleNamespace(runtime_data=SimpleNamespace(player=player))
+            for player in self.players
+        ]
+
+
 class Entity:
     def __init__(self, entity_id):
         self.entity_id = entity_id
@@ -33,12 +46,12 @@ class Entity:
 class ServiceTargetsTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.hass = type("Hass", (), {})()
-        self.hass.data = {}
+        self.hass.config_entries = ConfigEntries()
         self.hass.services = Services()
         await async_setup(self.hass, {})
         self.first = Entity("media_player.living_room")
         self.second = Entity("media_player.bedroom")
-        self.hass.data[DOMAIN].entities = [self.first, self.second]
+        self.hass.config_entries.players = [self.first, self.second]
 
     async def test_multiple_sound_targets(self):
         await self.hass.services.call(
