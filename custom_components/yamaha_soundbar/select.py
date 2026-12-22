@@ -1,22 +1,20 @@
 """Input source and sound program selection for Yamaha soundbars."""
 from homeassistant.components.select import SelectEntity
 
-from .entity import YamahaControl, YamahaSoundControl, get_player
+from .entity import YamahaControl, YamahaSoundControl
 
 SOUND_PROGRAMS = ['music', 'sports', 'tv program', 'game', 'movie', 'stereo']
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the selects."""
-    player = get_player(hass, entry)
+    player = entry.runtime_data.player
     if player is not None:
         async_add_entities([YamahaInputSource(player), YamahaSoundProgram(player)])
 
 
 class YamahaInputSource(YamahaControl, SelectEntity):
     """Input source."""
-
-    _attr_icon = 'mdi:import'
 
     def __init__(self, player):
         """Initialize the select."""
@@ -41,7 +39,6 @@ class YamahaInputSource(YamahaControl, SelectEntity):
 class YamahaSoundProgram(YamahaSoundControl, SelectEntity):
     """Sound program."""
 
-    _attr_icon = 'mdi:equalizer'
     _attr_options = SOUND_PROGRAMS
 
     def __init__(self, player):

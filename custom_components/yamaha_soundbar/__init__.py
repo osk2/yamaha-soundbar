@@ -10,18 +10,19 @@ import voluptuous as vol
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.helpers import config_validation as cv
 
+from .coordinator import YamahaCoordinator
+
 DOMAIN = 'yamaha_soundbar'
 CONTROL_PLATFORMS = ['number', 'select', 'switch']
 
 
-class YamahaData:
-    """Data shared by configured Yamaha soundbars."""
-
-    def __init__(self):
-        """Initialize shared integration data."""
-        self.entities = []
-        self.players = {}
-        self.update_unsubscribers = {}
+def get_players(hass):
+    """Return the enabled media players of all loaded config entries."""
+    players = (
+        entry.runtime_data.player
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+    )
+    return [player for player in players if player is not None]
 
 
 SERVICE_JOIN = 'join'
@@ -99,14 +100,14 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup(hass, config):
     """Handle service configuration."""
-    hass.data.setdefault(DOMAIN, YamahaData())
 
     async def async_service_handle(service):
         """Handle services."""
-        _LOGGER.debug("DOMAIN: %s, entities: %s", DOMAIN, str(hass.data[DOMAIN].entities))
+        players = get_players(hass)
+        _LOGGER.debug("DOMAIN: %s, entities: %s", DOMAIN, players)
         _LOGGER.debug("Service_handle from id: %s", service.data.get(ATTR_ENTITY_ID))
         entity_ids = service.data.get(ATTR_ENTITY_ID)
-        entities = hass.data[DOMAIN].entities
+        entities = players
 
         # An explicitly empty grouping target must not mean every device.
         if service.service in (SERVICE_JOIN, SERVICE_UNJOIN) and entity_ids == []:
@@ -118,7 +119,7 @@ async def async_setup(hass, config):
             entities = [e for e in entities if e.entity_id in entity_ids]
 
         if service.service == SERVICE_JOIN:
-            master = [e for e in hass.data[DOMAIN].entities
+            master = [e for e in players
                       if e.entity_id == service.data[ATTR_MASTER]]
             if master:
                 client_entities = [e for e in entities
@@ -212,29 +213,19 @@ async def async_setup(hass, config):
 
 async def async_setup_entry(hass, entry):
     """Set up a configured Yamaha soundbar."""
-    hass.data.setdefault(DOMAIN, YamahaData())
+    entry.runtime_data = YamahaCoordinator(hass, entry)
     # The controls follow the media player, so it has to exist first.
     await hass.config_entries.async_forward_entry_setups(entry, ['media_player'])
     await hass.config_entries.async_forward_entry_setups(entry, CONTROL_PLATFORMS)
-    hass.data[DOMAIN].update_unsubscribers[entry.entry_id] = entry.add_update_listener(
-        async_reload_entry
-    )
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 
 
 async def async_unload_entry(hass, entry):
     """Unload a configured Yamaha soundbar."""
-    unload_ok = await hass.config_entries.async_unload_platforms(
+    return await hass.config_entries.async_unload_platforms(
         entry, ['media_player', *CONTROL_PLATFORMS]
     )
-    if unload_ok:
-        hass.data[DOMAIN].players.pop(entry.entry_id, None)
-        unsubscribe = hass.data[DOMAIN].update_unsubscribers.pop(
-            entry.entry_id, None
-        )
-        if unsubscribe is not None:
-            unsubscribe()
-    return unload_ok
 
 
 async def async_reload_entry(hass, entry):

@@ -1,13 +1,13 @@
 """Subwoofer volume control for Yamaha soundbars."""
 from homeassistant.components.number import NumberEntity
 
-from .entity import YamahaSoundControl, get_player
+from .entity import YamahaSoundControl
 from .media_player import _as_int_or_raw
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the subwoofer volume."""
-    player = get_player(hass, entry)
+    player = entry.runtime_data.player
     if player is not None:
         async_add_entities([YamahaSubwooferVolume(player)])
 
@@ -15,7 +15,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class YamahaSubwooferVolume(YamahaSoundControl, NumberEntity):
     """Subwoofer volume."""
 
-    _attr_icon = 'mdi:volume-vibrate'
     _attr_native_min_value = -4
     _attr_native_max_value = 4
     _attr_native_step = 1

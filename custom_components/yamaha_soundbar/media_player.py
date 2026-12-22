@@ -9,7 +9,9 @@ import asyncio
 import voluptuous as vol
 import os
 
+from contextlib import contextmanager
 from datetime import timedelta
+from functools import wraps
 import logging
 from json import loads, dumps
 import binascii
@@ -38,6 +40,7 @@ from homeassistant.helpers.aiohttp_client import (
 )
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from homeassistant.components.media_player import (
     PLATFORM_SCHEMA,
@@ -70,7 +73,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 
-from . import DOMAIN, ATTR_MASTER
+from . import DOMAIN, ATTR_MASTER, get_players
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -130,7 +133,6 @@ UUID_ARYLIC = 'FF31F09E'
 TCPPORT = 8899
 UPNP_TIMEOUT = 2
 API_TIMEOUT = 2
-SCAN_INTERVAL = timedelta(seconds=3)
 SOUND_DATA_INTERVAL = timedelta(seconds=10)
 ICE_THROTTLE = timedelta(seconds=45)
 STREAM_USER_AGENT = 'VLC/3.0.16 LibVLC/3.0.16'
@@ -396,9 +398,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         uuid,
         MediaPlayerState.IDLE,
         hass,
+        config_entry.runtime_data,
         entity_unique_id,
     )
-    hass.data[DOMAIN].players[config_entry.entry_id] = yamaha
     async_add_entities([yamaha])
 
 
@@ -412,7 +414,25 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
         )
     )
 
-class YamahaDevice(MediaPlayerEntity):
+
+def _refresh_after(command):
+    """Refresh all entities of the soundbar once a command has finished.
+
+    Home Assistant only does this itself for entities that it polls. Commands
+    run by a poll or by another command leave the refresh to their caller.
+    """
+    @wraps(command)
+    async def wrapper(self, *args, **kwargs):
+        with self.command_scope() as outermost:
+            result = await command(self, *args, **kwargs)
+        if outermost:
+            await self.coordinator.async_refresh()
+        return result
+
+    return wrapper
+
+
+class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
     """YamahaDevice Player Object."""
 
     def __init__(self,
@@ -429,8 +449,11 @@ class YamahaDevice(MediaPlayerEntity):
                  uuid,
                  state,
                  hass,
+                 coordinator,
                  entity_unique_id=None):
         """Initialize the media player."""
+        super().__init__(coordinator)
+        self._command_tasks = set()
         self._uuid = uuid
         self._entity_unique_id = entity_unique_id or uuid
         self._fw_ver = '1.0.0'
@@ -533,16 +556,14 @@ class YamahaDevice(MediaPlayerEntity):
         )
 
     async def async_added_to_hass(self):
-        """Record entity."""
-        if self not in self.hass.data[DOMAIN].entities:
-            self.hass.data[DOMAIN].entities.append(self)
+        """Let the coordinator poll through this entity."""
+        self.coordinator.player = self
         await super().async_added_to_hass()
 
     async def async_will_remove_from_hass(self):
-        """Remove entity from shared data when its config entry unloads."""
+        """Detach from the coordinator when the config entry unloads."""
         self._unsub_mass_event()
-        if self in self.hass.data[DOMAIN].entities:
-            self.hass.data[DOMAIN].entities.remove(self)
+        self.coordinator.player = None
         await super().async_will_remove_from_hass()
 
     def handle_event(self, event):
@@ -656,8 +677,29 @@ class YamahaDevice(MediaPlayerEntity):
     async def async_trigger_schedule_update(self, before):
         await self.async_schedule_update_ha_state(before)
 
+    @contextmanager
+    def command_scope(self):
+        """Yield whether this is the current task's outermost command or poll."""
+        task = asyncio.current_task()
+        outermost = task not in self._command_tasks
+        self._command_tasks.add(task)
+        try:
+            yield outermost
+        finally:
+            if outermost:
+                self._command_tasks.discard(task)
+
+    @property
+    def available(self):
+        """Keep the attributes while offline; the state reports unavailable."""
+        return True
+
     async def async_update(self):
-        """Update state."""
+        """Refresh right away when Home Assistant asks for an update."""
+        await self.coordinator.async_refresh()
+
+    async def async_poll(self):
+        """Read the state from the soundbar. Called by the coordinator."""
         #_LOGGER.debug("01 Start update %s, %s", self.entity_id, self._name)
         if self._master is None:
             self._slave_mode = False
@@ -1030,7 +1072,7 @@ class YamahaDevice(MediaPlayerEntity):
         """Return the name of the device."""
         if self._slave_mode:
             for dev in self._multiroom_group:
-                for device in self.hass.data[DOMAIN].entities:
+                for device in get_players(self.hass):
                     if device._is_master:
                         return self._name + ' [' + device._name + ']'
         else:
@@ -1398,6 +1440,7 @@ class YamahaDevice(MediaPlayerEntity):
         """Return the firmware version number of the device."""
         return self._fw_ver
 
+    @_refresh_after
     async def async_media_next_track(self):
         """Send media_next command to media player."""
         if not self._slave_mode:
@@ -1414,6 +1457,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             await self._master.async_media_next_track()
 
+    @_refresh_after
     async def async_media_previous_track(self):
         """Send media_previous command to media player."""
         if not self._slave_mode:
@@ -1430,6 +1474,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             await self._master.async_media_previous_track()
 
+    @_refresh_after
     async def async_media_play(self):
         """Send media_play command to media player."""
         if not self._slave_mode:
@@ -1466,6 +1511,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             await self._master.async_media_play()
 
+    @_refresh_after
     async def async_media_pause(self):
         """Send media_pause command to media player."""
         if not self._slave_mode:
@@ -1492,6 +1538,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             await self._master.async_media_pause()
 
+    @_refresh_after
     async def async_media_stop(self):
         """Send stop command."""
         if not self._slave_mode:
@@ -1530,7 +1577,6 @@ class YamahaDevice(MediaPlayerEntity):
                 self._idletime_updated_at = self._position_updated_at
                 self._spotify_paused_at = None
                 self._snapshot_active = False
-                self.async_schedule_update_ha_state(True)
                 if self._slave_list is not None:
                     for slave in self._slave_list:
                         await slave.async_set_state(self._state)
@@ -1540,6 +1586,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             await self._master.async_media_stop()
 
+    @_refresh_after
     async def async_media_seek(self, position):
         """Send media_seek command to media player."""
         if not self._slave_mode:
@@ -1557,6 +1604,7 @@ class YamahaDevice(MediaPlayerEntity):
         """Clear players playlist."""
         pass
 
+    @_refresh_after
     async def async_play_media(self, media_type, media_id, **kwargs):
         """Play media from a URL or localfile."""
         _LOGGER.debug("Trying to play media. Device: %s, Media_type: %s, Media_id: %s", self.entity_id, media_type, media_id)
@@ -1686,13 +1734,13 @@ class YamahaDevice(MediaPlayerEntity):
                 self._media_uri = None
                 self._media_uri_final = None
             if self._announce:
-                self.async_schedule_update_ha_state(True)
                 _LOGGER.debug("For: %s, Announce started: %s", self._name, media_id)
             return True
         else:
             if not self._snapshot_active:
                 await self._master.async_play_media(media_type, media_id)
 
+    @_refresh_after
     async def async_select_source(self, source):
         """Select input source."""
         if not self._slave_mode:
@@ -1762,11 +1810,10 @@ class YamahaDevice(MediaPlayerEntity):
                             await slave.async_set_source(source)
                 else:
                     _LOGGER.warning("Failed to select source. Device: %s, Got response: %s", self.entity_id, value)
-
-            self.async_schedule_update_ha_state(True)
         else:
             await self._master.async_select_source(source)
 
+    @_refresh_after
     async def async_select_sound_mode(self, sound_mode):
         """Set Sound Mode for device."""
         if not self._slave_mode:
@@ -1783,6 +1830,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             await self._master.async_select_sound_mode(sound_mode)
 
+    @_refresh_after
     async def async_set_shuffle(self, shuffle):
         """Change the shuffle mode."""
         if not self._slave_mode:
@@ -1802,6 +1850,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             await self._master.async_set_shuffle(shuffle)
 
+    @_refresh_after
     async def async_set_repeat(self, repeat):
         """Change the repeat mode."""
         if not self._slave_mode:
@@ -1818,6 +1867,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             await self._master.async_set_repeat(repeat)
 
+    @_refresh_after
     async def async_volume_up(self):
         """Increase volume one step"""
         if int(self._volume) == 100 and not self._muted:
@@ -1832,6 +1882,7 @@ class YamahaDevice(MediaPlayerEntity):
         if value == "OK":
             self._volume = volume
 
+    @_refresh_after
     async def async_volume_down(self):
         """Decrease volume one step."""
         if int(self._volume) == 0:
@@ -1846,6 +1897,7 @@ class YamahaDevice(MediaPlayerEntity):
         if value == "OK":
             self._volume = volume
 
+    @_refresh_after
     async def async_set_volume_level(self, volume):
         """Set volume level, input range 0..1, yamaha device 0..100."""
         volume = str(round(int(volume * MAX_VOL)))
@@ -1854,6 +1906,7 @@ class YamahaDevice(MediaPlayerEntity):
         if value == "OK":
             self._volume = volume
 
+    @_refresh_after
     async def async_mute_volume(self, mute):
         """Mute (true) or unmute (false) media player."""
         if isinstance(self._sound_statdata, dict) and 'mute' in self._sound_statdata:
@@ -1867,14 +1920,17 @@ class YamahaDevice(MediaPlayerEntity):
         if value == "OK":
             self._muted = bool(int(mute))
 
+    @_refresh_after
     async def async_turn_on(self):
         """Turn the soundbar on."""
         await self.async_set_sound({"power_saving": True})
 
+    @_refresh_after
     async def async_turn_off(self):
         """Put the soundbar in standby."""
         await self.async_set_sound({"power_saving": False})
 
+    @_refresh_after
     async def async_toggle(self):
         """Toggle power state."""
         if _is_standby(self._sound_statdata) or self._state == MediaPlayerState.OFF:
@@ -2389,9 +2445,10 @@ class YamahaDevice(MediaPlayerEntity):
             else:
                 await self._master.async_preset_button(preset)
 
+    @_refresh_after
     async def async_join_players(self, slaves):
         """Join `group_members` as a player group with the current player (standard HA)."""
-        entities = self.hass.data[DOMAIN].entities
+        entities = get_players(self.hass)
         entities = [e for e in entities if e.entity_id in slaves]
         await self.async_join(entities)
 
@@ -2467,7 +2524,7 @@ class YamahaDevice(MediaPlayerEntity):
         if value == "OK":
             self._is_master = False
             for slave_id in self._multiroom_group:
-                for device in self.hass.data[DOMAIN].entities:
+                for device in get_players(self.hass):
                     if device.entity_id == slave_id and device.entity_id != self.entity_id:
                         await device.async_set_slave_mode(False)
                         await device.async_set_is_master(False)
@@ -2483,6 +2540,7 @@ class YamahaDevice(MediaPlayerEntity):
         else:
             _LOGGER.warning("Failed to unjoin_all multiroom. " "Device: %s, Got response: %s", self.entity_id, value)
 
+    @_refresh_after
     async def async_unjoin_player(self):
         """Remove this player from any group (standard HA)."""
         if self._is_master:
@@ -2495,7 +2553,7 @@ class YamahaDevice(MediaPlayerEntity):
         """Disconnect myself from the multiroom configuration."""
         if self._multiroom_wifidirect:
             for dev in self._multiroom_group:
-                for device in self.hass.data[DOMAIN].entities:
+                for device in get_players(self.hass):
                     if device._is_master:    ## TODO!!!
                         cmd = "multiroom:SlaveKickout:{0}".format(self._slave_ip)
                         value = await self._master.async_call_yamaha_httpapi(cmd, None)
@@ -2532,7 +2590,7 @@ class YamahaDevice(MediaPlayerEntity):
             self._slave_list = None
 
         for member in self._multiroom_group:
-            for player in self.hass.data[DOMAIN].entities:
+            for player in get_players(self.hass):
                 if player.entity_id == member and player.entity_id != self.entity_id:
                     await player.async_set_multiroom_group(self._multiroom_group)
 #                    await player.async_trigger_schedule_update(True)
@@ -2674,6 +2732,7 @@ class YamahaDevice(MediaPlayerEntity):
             #await self._master.async_snapshot(switchinput)
 
 
+    @_refresh_after
     async def async_restore(self):
         """Restore the current input source and the volume level of it """
         if self._state == STATE_UNAVAILABLE:

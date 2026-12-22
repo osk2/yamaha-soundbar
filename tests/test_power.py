@@ -71,7 +71,7 @@ async def bar(hass):
     with patch.object(YamahaDevice, "async_call_yamaha_httpapi", call):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        player = hass.data[DOMAIN].players[entry.entry_id]
+        player = entry.runtime_data.player
         yield player, status, sound
 
 
@@ -151,7 +151,7 @@ async def test_first_update_without_device_details(hass):
     with patch.object(YamahaDevice, "async_call_yamaha_httpapi", call):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        player = hass.data[DOMAIN].players[entry.entry_id]
+        player = entry.runtime_data.player
         assert player._idletime_updated_at is not None
 
         player._idletime_updated_at = utcnow() - timedelta(minutes=1)

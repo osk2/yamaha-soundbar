@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.yamaha_soundbar import DOMAIN, YamahaData
+from custom_components.yamaha_soundbar import DOMAIN
 from custom_components.yamaha_soundbar.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -33,7 +33,6 @@ def add_entry(hass):
         },
     )
     entry.add_to_hass(hass)
-    hass.data[DOMAIN] = YamahaData()
     return entry
 
 
@@ -45,8 +44,7 @@ async def test_diagnostics_leave_out_private_values(hass):
         _player_statdata={"mode": "10", "Title": "secret", "uri": "secret"},
         _sound_statdata={"power saving": "0", "unknown": "secret"},
     )
-    hass.data[DOMAIN].players[entry.entry_id] = player
-    hass.data[DOMAIN].entities.append(player)
+    entry.runtime_data = SimpleNamespace(player=player)
     info = {"firmware": "3.6", "MAC": "secret", "essid": "secret", "uuid": "secret"}
     with patch(INFO, AsyncMock(return_value=info)):
         result = await async_get_config_entry_diagnostics(hass, entry)
@@ -69,6 +67,15 @@ async def test_diagnostics_when_device_is_offline(hass):
         result = await async_get_config_entry_diagnostics(hass, entry)
     assert result["device"] == {"error": "YamahaDeviceConnectionError"}
     assert result["media_player"] is None
+
+
+async def test_diagnostics_when_player_is_disabled(hass):
+    """Say that the media player is disabled."""
+    entry = add_entry(hass)
+    entry.runtime_data = SimpleNamespace(player=None)
+    with patch(INFO, AsyncMock(return_value={})):
+        result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["media_player"] == {"enabled": False}
 
 
 async def test_command_without_name_reports_problem(hass):

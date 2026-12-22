@@ -1,7 +1,6 @@
 """Diagnostics for Yamaha soundbars."""
 from homeassistant.components.diagnostics import async_redact_data
 
-from . import DOMAIN
 from .media_player import YamahaDeviceConnectionError, async_get_device_info
 
 # Source mappings can contain stream addresses with credentials.
@@ -39,18 +38,24 @@ async def async_get_config_entry_diagnostics(hass, entry):
     except YamahaDeviceConnectionError as error:
         device = {'error': type(error).__name__}
 
-    data = hass.data[DOMAIN]
-    player = data.players.get(entry.entry_id)
+    # The entry has no coordinator while it is not loaded.
+    coordinator = getattr(entry, 'runtime_data', None)
+    if coordinator is None:
+        media_player = None
+    elif (player := coordinator.player) is None:
+        media_player = {'enabled': False}
+    else:
+        media_player = {
+            'enabled': True,
+            'state': player.state,
+            'status': _pick(player._player_statdata, PLAYER_KEYS),
+            'sound': _pick(player._sound_statdata, SOUND_KEYS),
+        }
     return {
         'entry': {
             'data': async_redact_data(dict(entry.data), TO_REDACT),
             'options': async_redact_data(dict(entry.options), TO_REDACT),
         },
         'device': device,
-        'media_player': None if player is None else {
-            'enabled': player in data.entities,
-            'state': player.state,
-            'status': _pick(player._player_statdata, PLAYER_KEYS),
-            'sound': _pick(player._sound_statdata, SOUND_KEYS),
-        },
+        'media_player': media_player,
     }

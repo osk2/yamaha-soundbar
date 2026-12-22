@@ -1,0 +1,31 @@
+{
+  "entity": {
+    "number": {
+      "subwoofer_volume": {
+        "default": "mdi:volume-vibrate"
+      }
+    },
+    "select": {
+      "input_source": {
+        "default": "mdi:import"
+      },
+      "sound_program": {
+        "default": "mdi:equalizer"
+      }
+    },
+    "switch": {
+      "bass_extension": {
+        "default": "mdi:speaker"
+      },
+      "clear_voice": {
+        "default": "mdi:account-voice"
+      },
+      "mute": {
+        "default": "mdi:volume-off"
+      },
+      "surround": {
+        "default": "mdi:surround-sound"
+      }
+    }
+  }
+}
