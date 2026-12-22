@@ -1,4 +1,5 @@
 """Regression tests for the service schema-to-handler targeting path."""
+
 import unittest
 from unittest.mock import AsyncMock
 
@@ -40,24 +41,35 @@ class ServiceTargetsTest(unittest.IsolatedAsyncioTestCase):
         self.hass.data[DOMAIN].entities = [self.first, self.second]
 
     async def test_multiple_sound_targets(self):
-        await self.hass.services.call("sound_settings", {
-            "entity_id": [self.first.entity_id, self.second.entity_id],
-            "mute": True,
-        })
+        await self.hass.services.call(
+            "sound_settings",
+            {
+                "entity_id": [self.first.entity_id, self.second.entity_id],
+                "mute": True,
+            },
+        )
         self.first.async_set_sound.assert_awaited_once()
         self.second.async_set_sound.assert_awaited_once()
 
     async def test_one_sound_target(self):
-        await self.hass.services.call("sound_settings", {
-            "entity_id": self.first.entity_id, "mute": True,
-        })
+        await self.hass.services.call(
+            "sound_settings",
+            {
+                "entity_id": self.first.entity_id,
+                "mute": True,
+            },
+        )
         self.first.async_set_sound.assert_awaited_once()
         self.second.async_set_sound.assert_not_awaited()
 
     async def test_all_sound_targets(self):
-        await self.hass.services.call("sound_settings", {
-            "entity_id": "all", "mute": True,
-        })
+        await self.hass.services.call(
+            "sound_settings",
+            {
+                "entity_id": "all",
+                "mute": True,
+            },
+        )
         self.first.async_set_sound.assert_awaited_once()
         self.second.async_set_sound.assert_awaited_once()
 
@@ -67,26 +79,37 @@ class ServiceTargetsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_exact_entity_match_not_substring(self):
         self.second.entity_id = self.first.entity_id + "_extra"
-        await self.hass.services.call("sound_settings", {
-            "entity_id": self.second.entity_id, "mute": True,
-        })
+        await self.hass.services.call(
+            "sound_settings",
+            {
+                "entity_id": self.second.entity_id,
+                "mute": True,
+            },
+        )
         self.first.async_set_sound.assert_not_awaited()
         self.second.async_set_sound.assert_awaited_once()
 
     async def test_play_track_multiple_targets(self):
-        await self.hass.services.call("play_track", {
-            "entity_id": [self.first.entity_id, self.second.entity_id],
-            "track": "example",
-        })
+        await self.hass.services.call(
+            "play_track",
+            {
+                "entity_id": [self.first.entity_id, self.second.entity_id],
+                "track": "example",
+            },
+        )
         self.first.async_play_track.assert_awaited_once()
         self.second.async_play_track.assert_awaited_once()
 
     async def test_empty_and_none_targets_do_not_select_devices(self):
         for target in ([], "none"):
-            for service, payload in (("sound_settings", {"mute": True}),
-                                     ("play_track", {"track": "example"})):
+            for service, payload in (
+                ("sound_settings", {"mute": True}),
+                ("play_track", {"track": "example"}),
+            ):
                 with self.subTest(target=target, service=service):
-                    await self.hass.services.call(service, {"entity_id": target, **payload})
+                    await self.hass.services.call(
+                        service, {"entity_id": target, **payload}
+                    )
                     self.first.async_set_sound.assert_not_awaited()
                     self.second.async_set_sound.assert_not_awaited()
                     self.first.async_play_track.assert_not_awaited()
