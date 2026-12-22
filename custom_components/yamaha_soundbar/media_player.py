@@ -164,6 +164,22 @@ def _as_bool_or_raw(value):
         return value
 
 
+def _power_saving_when_on(sound_data):
+    """Return the "power saving" value the soundbar reports while it is on.
+
+    Despite the name, 1 means on for the YAS-109 and ATS-1090. The YAS-209
+    was reported to work the other way around (issue #38).
+    """
+    model = str(sound_data.get('Model name', '')).upper()
+    return not model.startswith(('YAS-209', 'ATS-2090'))
+
+
+def _is_standby(sound_data):
+    """Return whether the soundbar reports that it is in standby."""
+    value = _as_bool_or_raw(sound_data.get('power saving'))
+    return isinstance(value, bool) and value != _power_saving_when_on(sound_data)
+
+
 def _as_int_or_raw(value):
     try:
         return int(value)
@@ -814,7 +830,7 @@ class YamahaDevice(MediaPlayerEntity):
             # }.get(self._player_statdata['status'], MediaPlayerState.IDLE)
 
             if (self._player_statdata['mode'] in ['-1', '0'] or self._player_statdata['status'] == 'stop'):
-                if _as_bool_or_raw(self._sound_statdata.get('power saving')):
+                if _is_standby(self._sound_statdata):
                     self._state = MediaPlayerState.OFF
                 elif utcnow() >= (self._idletime_updated_at + AUTOIDLE_STATE_TIMEOUT):
                     self._state = MediaPlayerState.IDLE
@@ -921,6 +937,10 @@ class YamahaDevice(MediaPlayerEntity):
                 #_LOGGER.debug("08 Line Inputs name playing: %s, %s", self.entity_id, self._name)
                 self._state = MediaPlayerState.PLAYING
                 self._media_title = self._source
+
+            # A selected input would otherwise look active while in standby.
+            if self._player_statdata['status'] == 'stop' and _is_standby(self._sound_statdata):
+                self._state = MediaPlayerState.OFF
 
             if self._playing_spotify and self._state == MediaPlayerState.IDLE:
                 self._source = None
@@ -1852,16 +1872,16 @@ class YamahaDevice(MediaPlayerEntity):
             self._muted = bool(int(mute))
 
     async def async_turn_on(self):
-        """Turn the soundbar on by disabling power-saving mode."""
-        await self.async_set_sound({"power_saving": False})
+        """Turn the soundbar on."""
+        await self.async_set_sound({"power_saving": _power_saving_when_on(self._sound_statdata)})
 
     async def async_turn_off(self):
-        """Turn the soundbar off by enabling power-saving mode."""
-        await self.async_set_sound({"power_saving": True})
+        """Put the soundbar in standby."""
+        await self.async_set_sound({"power_saving": not _power_saving_when_on(self._sound_statdata)})
 
     async def async_toggle(self):
         """Toggle power state."""
-        if _as_bool_or_raw(self._sound_statdata.get('power saving')) or self._state == MediaPlayerState.OFF:
+        if _is_standby(self._sound_statdata) or self._state == MediaPlayerState.OFF:
             await self.async_turn_on()
         else:
             await self.async_turn_off()
