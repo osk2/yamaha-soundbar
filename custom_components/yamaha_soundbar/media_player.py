@@ -2550,7 +2550,7 @@ class YamahaDevice(MediaPlayerEntity):
                 if value == 'OK':
                     value = value + ", SoftAP SSID set to: " + ssidnam
             else:
-                value == "SSID not specified correctly. You need 'SetApSSIDName: NewWifiName'"
+                value = "SSID not specified correctly. You need 'SetApSSIDName: NewWifiName'"
         elif command.startswith('WriteDeviceNameToUnit:'):
             devnam = command.replace('WriteDeviceNameToUnit:', '').strip()
             if devnam != '':
@@ -2559,7 +2559,7 @@ class YamahaDevice(MediaPlayerEntity):
                     self._name = devnam
                     value = value + ", name set to: " + self._name
             else:
-                value == "Device name not specified correctly. You need 'WriteDeviceNameToUnit: My Device Name'"
+                value = "Device name not specified correctly. You need 'WriteDeviceNameToUnit: My Device Name'"
         elif command == 'TimeSync':
             import time
             tme = time.strftime('%Y%m%d%H%M%S')
