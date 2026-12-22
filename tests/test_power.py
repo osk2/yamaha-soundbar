@@ -1,11 +1,13 @@
 """Tests for power state and commands."""
 
 import json
+from datetime import timedelta
 from unittest.mock import patch
 from urllib.parse import unquote
 
 import pytest
 from homeassistant.components.media_player import MediaPlayerState
+from homeassistant.util.dt import utcnow
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.yamaha_soundbar import DOMAIN
@@ -25,7 +27,12 @@ STATUS = {
     "vol": "60",
     "mute": "0",
 }
-MODELS = [("YAS-109", "1", "0"), ("ATS-1090", "1", "0"), ("YAS-209", "0", "1")]
+MODELS = [
+    ("YAS-109", "1", "0"),
+    ("ATS-1090", "1", "0"),
+    ("YAS-209", "0", "1"),
+    ("ATS-2090", "0", "1"),
+]
 
 
 @pytest.fixture
@@ -54,12 +61,12 @@ async def bar(hass):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         player = hass.data[DOMAIN].players[entry.entry_id]
-        player._first_update = False
         yield player, status, sound
 
 
 async def refresh(player):
-    """Update the player without waiting for the sound data interval."""
+    """Update the player without waiting for its refresh and idle timers."""
+    player._idletime_updated_at = utcnow() - timedelta(minutes=1)
     player._sound_statdata_updated_at = None
     await player.async_update()
 
@@ -96,6 +103,16 @@ async def test_standby_wins_over_selected_input(bar, mode):
 
     sound["power saving"] = "1"
     await refresh(player)
+    assert player.state != MediaPlayerState.OFF
+
+
+async def test_first_update_without_device_details(bar):
+    """An idle soundbar must not fail when its details are unavailable."""
+    player, _, sound = bar
+    sound["power saving"] = "1"
+    player._sound_statdata_updated_at = None
+    await player.async_update()
+    assert player._first_update is True
     assert player.state != MediaPlayerState.OFF
 
 

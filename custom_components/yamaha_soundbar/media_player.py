@@ -474,7 +474,7 @@ class YamahaDevice(MediaPlayerEntity):
         self._duration = 0
         self._position_updated_at = None
         self._spotify_paused_at = None
-        self._idletime_updated_at = None
+        self._idletime_updated_at = utcnow()
         self._shuffle = False
         self._repeat = RepeatMode.OFF
         self._media_album = None
