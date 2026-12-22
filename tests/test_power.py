@@ -219,6 +219,7 @@ async def test_play_media_refreshes_stale_standby_state(hass, bar):
     await refresh(player)
     assert player.state == MediaPlayerState.OFF
 
+    player._icecast_meta = "Off"
     player._sound_statdata_updated_at = utcnow()
 
     async def no_redirect(self, url):
