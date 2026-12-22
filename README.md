@@ -37,6 +37,15 @@ When upgrading an installation that already has `media_player: - platform: yamah
 
 Use the integration's **Configure** action to edit source labels, volume step, Icecast metadata, multiroom behavior, LED behavior, and the optional Last.fm API key.
 
+### Controls
+
+Each soundbar also gets these entities on its device page:
+- Switches: clear voice, 3D surround, bass extension and mute
+- Number: subwoofer volume (-4 to 4)
+- Selects: input source and sound program
+
+A sound control is unavailable if the soundbar does not report that setting.
+
 ### Sound settings service
 
 Use `yamaha_soundbar.sound_settings` to set one or more sound options in a single call.
