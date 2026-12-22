@@ -37,6 +37,7 @@ from homeassistant.helpers.aiohttp_client import (
     async_create_clientsession,
 )
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.device_registry import DeviceInfo
 
 from homeassistant.components.media_player import (
     PLATFORM_SCHEMA,
@@ -388,6 +389,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         hass,
         entity_unique_id,
     )
+    hass.data[DOMAIN].players[config_entry.entry_id] = yamaha
     async_add_entities([yamaha])
 
 
@@ -1366,6 +1368,17 @@ class YamahaDevice(MediaPlayerEntity):
         """Return the unique id."""
         if self._entity_unique_id:
             return "yamaha_media_" + self._entity_unique_id
+
+    @property
+    def device_info(self):
+        """Group the player and its controls under one device."""
+        if not self._entity_unique_id:
+            return None
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._entity_unique_id)},
+            manufacturer='Yamaha',
+            name=self._name,
+        )
 
     @property
     def fw_ver(self):

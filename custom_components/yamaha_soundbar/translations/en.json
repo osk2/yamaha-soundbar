@@ -46,5 +46,34 @@
     "error": {
       "invalid_sources": "Enter each source as key: label, with one source per line."
     }
+  },
+  "entity": {
+    "number": {
+      "subwoofer_volume": {
+        "name": "Subwoofer volume"
+      }
+    },
+    "select": {
+      "input_source": {
+        "name": "Input source"
+      },
+      "sound_program": {
+        "name": "Sound program"
+      }
+    },
+    "switch": {
+      "bass_extension": {
+        "name": "Bass extension"
+      },
+      "clear_voice": {
+        "name": "Clear voice"
+      },
+      "mute": {
+        "name": "Mute"
+      },
+      "surround": {
+        "name": "3D surround"
+      }
+    }
   }
 }

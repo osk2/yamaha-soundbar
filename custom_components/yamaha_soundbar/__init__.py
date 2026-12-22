@@ -11,6 +11,7 @@ from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.helpers import config_validation as cv
 
 DOMAIN = 'yamaha_soundbar'
+CONTROL_PLATFORMS = ['number', 'select', 'switch']
 
 
 class YamahaData:
@@ -19,6 +20,7 @@ class YamahaData:
     def __init__(self):
         """Initialize shared integration data."""
         self.entities = []
+        self.players = {}
         self.update_unsubscribers = {}
 
 
@@ -211,11 +213,9 @@ async def async_setup(hass, config):
 async def async_setup_entry(hass, entry):
     """Set up a configured Yamaha soundbar."""
     hass.data.setdefault(DOMAIN, YamahaData())
-    if hasattr(hass.config_entries, 'async_forward_entry_setups'):
-        await hass.config_entries.async_forward_entry_setups(entry, ['media_player'])
-    else:
-        # Before 2022.8, awaiting a platform forward could deadlock.
-        hass.config_entries.async_setup_platforms(entry, ['media_player'])
+    # The controls follow the media player, so it has to exist first.
+    await hass.config_entries.async_forward_entry_setups(entry, ['media_player'])
+    await hass.config_entries.async_forward_entry_setups(entry, CONTROL_PLATFORMS)
     hass.data[DOMAIN].update_unsubscribers[entry.entry_id] = entry.add_update_listener(
         async_reload_entry
     )
@@ -225,9 +225,10 @@ async def async_setup_entry(hass, entry):
 async def async_unload_entry(hass, entry):
     """Unload a configured Yamaha soundbar."""
     unload_ok = await hass.config_entries.async_unload_platforms(
-        entry, ['media_player']
+        entry, ['media_player', *CONTROL_PLATFORMS]
     )
     if unload_ok:
+        hass.data[DOMAIN].players.pop(entry.entry_id, None)
         unsubscribe = hass.data[DOMAIN].update_unsubscribers.pop(
             entry.entry_id, None
         )
