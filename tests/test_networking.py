@@ -43,7 +43,7 @@ class Response:
 @pytest.fixture(autouse=True)
 def reset_ssl_context():
     """Keep the cached context from leaking between tests."""
-    with patch.object(media_player, "_DEVICE_SSL_CONTEXT", None):
+    with patch.object(media_player, "_DEVICE_SSL_CONTEXT", None, create=True):
         yield
 
 
