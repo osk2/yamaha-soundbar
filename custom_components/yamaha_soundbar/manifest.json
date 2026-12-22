@@ -1,16 +1,28 @@
 {
   "domain": "yamaha_soundbar",
   "name": "Yamaha Soundbar",
-  "version":"3.2.3",
-  "documentation": "https://github.com/osk2/yamaha-soundbar",
-  "issue_tracker": "https://github.com/osk2/yamaha-soundbar",
-  "after_dependencies": ["http", "tts", "media_source"],
+  "after_dependencies": [
+    "http",
+    "tts",
+    "media_source"
+  ],
+  "categories": [
+    "media_entertainment.speakers_audio"
+  ],
+  "codeowners": [
+    "@osk2",
+    "@catduckgnaf"
+  ],
   "config_flow": true,
+  "documentation": "https://github.com/osk2/yamaha-soundbar",
+  "integration_type": "device",
   "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/osk2/yamaha-soundbar/issues",
   "requirements": [
     "async-upnp-client>=0.27",
     "validators~=0.12",
     "chardet>=4.0.0"
   ],
+  "version": "3.4.0",
   "zeroconf": ["_linkplay._tcp.local."]
 }
