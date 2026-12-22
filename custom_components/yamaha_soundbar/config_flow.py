@@ -1,6 +1,7 @@
 """Config flow for Yamaha Soundbar."""
 
 import logging
+from urllib.parse import urlparse
 
 import voluptuous as vol
 
@@ -28,11 +29,13 @@ from .media_player import (
     DEFAULT_VOLUME_STEP,
     SOURCES,
     YamahaDeviceConnectionError,
+    YamahaUnsupportedModelError,
     async_get_device_info,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
+A128_INTEGRATION_URL = 'https://github.com/SpaceRichard/ha-yamaha-srx40a'
 ICECAST_METADATA_OPTIONS = ['Off', 'StationName', 'StationNameSongTitle']
 OPTION_KEYS = (
     CONF_ANNOUNCE_VOLUME_INCREASE,
@@ -52,6 +55,13 @@ USER_SCHEMA = vol.Schema(
         vol.Optional(CONF_NAME): cv.string,
     }
 )
+
+
+def _is_yamaha_soundbar(device_info):
+    """Return whether a LinkPlay status response comes from a Yamaha soundbar."""
+    if device_info.get('yamaha_model_name'):
+        return True
+    return str(device_info.get('project', '')).upper().startswith(('YAS', 'ATS'))
 
 
 def _mapping_to_text(mapping):
@@ -113,6 +123,11 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
                 return abort_result
             try:
                 device_info = await async_get_device_info(self.hass, host)
+            except YamahaUnsupportedModelError:
+                return self.async_abort(
+                    reason='unsupported_model',
+                    description_placeholders={'url': A128_INTEGRATION_URL},
+                )
             except YamahaDeviceConnectionError as error:
                 _LOGGER.debug("Could not validate Yamaha device at %s: %s", host, error)
                 errors['base'] = 'cannot_connect'
@@ -132,11 +147,23 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_zeroconf(self, discovery_info):
         """Handle a LinkPlay Zeroconf discovery."""
-        host = discovery_info.host
+        return await self._async_handle_discovery(discovery_info.host)
+
+    async def async_step_ssdp(self, discovery_info):
+        """Handle a UPnP discovery."""
+        host = urlparse(discovery_info.ssdp_location or '').hostname
+        if not host:
+            return self.async_abort(reason='not_supported')
+        return await self._async_handle_discovery(host)
+
+    async def _async_handle_discovery(self, host):
+        """Validate a discovered device and ask for confirmation."""
         try:
             device_info = await async_get_device_info(self.hass, host)
         except YamahaDeviceConnectionError as error:
-            _LOGGER.debug("Ignoring unsupported Zeroconf device at %s: %s", host, error)
+            _LOGGER.debug("Ignoring unsupported device discovered at %s: %s", host, error)
+            return self.async_abort(reason='not_supported')
+        if not _is_yamaha_soundbar(device_info):
             return self.async_abort(reason='not_supported')
 
         device_uuid = device_info.get('uuid')
@@ -255,12 +282,13 @@ class YamahaSoundbarOptionsFlow(OptionsFlow):
 
     def __init__(self, config_entry):
         """Initialize the options flow."""
-        self.config_entry = config_entry
+        # Newer Home Assistant versions make config_entry read-only.
+        self._entry = config_entry
 
     async def async_step_init(self, user_input=None):
         """Manage integration options."""
-        current = dict(self.config_entry.data)
-        current.update(self.config_entry.options)
+        current = dict(self._entry.data)
+        current.update(self._entry.options)
         errors = {}
 
         if user_input is not None:

@@ -297,6 +297,10 @@ class YamahaDeviceConnectionError(Exception):
     """Raised when a host does not return a valid Yamaha status response."""
 
 
+class YamahaUnsupportedModelError(YamahaDeviceConnectionError):
+    """Raised for Linkplay A128 soundbars, which use a different API."""
+
+
 _DEVICE_SSL_CONTEXT = None
 _DEVICE_SSL_CONTEXT_LOCK = asyncio.Lock()
 
@@ -322,6 +326,17 @@ async def _async_get_device_ssl_context(hass):
     return _DEVICE_SSL_CONTEXT
 
 
+async def _async_uses_a128_api(websession, ssl_ctx, host):
+    """Return whether the host answers on the Linkplay A128 API."""
+    url = "https://{0}/lp.asp?dst=linkplay.system&iface=linkplay.system&method=getInfo&payload".format(host)
+    try:
+        async with asyncio.timeout(10):
+            async with websession.get(url, ssl=ssl_ctx) as response:
+                return response.status == HTTPStatus.OK
+    except (asyncio.TimeoutError, aiohttp.ClientError, OSError):
+        return False
+
+
 async def async_get_device_info(hass, host):
     """Get device identity from the Yamaha status API."""
     url = "https://{0}/httpapi.asp?command=getStatusEx".format(host)
@@ -331,11 +346,13 @@ async def async_get_device_info(hass, host):
         websession = async_get_clientsession(hass, verify_ssl=False)
         async with asyncio.timeout(10):
             async with websession.get(url, ssl=ssl_ctx) as response:
-                if response.status != HTTPStatus.OK:
-                    raise YamahaDeviceConnectionError(
-                        "Unexpected status code: {0}".format(response.status)
-                    )
-                data = await response.json(content_type=None)
+                status = response.status
+                if status == HTTPStatus.OK:
+                    data = await response.json(content_type=None)
+        if status == HTTPStatus.NOT_FOUND and await _async_uses_a128_api(websession, ssl_ctx, host):
+            raise YamahaUnsupportedModelError("Linkplay A128 soundbars are not supported")
+        if status != HTTPStatus.OK:
+            raise YamahaDeviceConnectionError("Unexpected status code: {0}".format(status))
     except YamahaDeviceConnectionError:
         raise
     except (asyncio.TimeoutError, aiohttp.ClientError, OSError, ValueError) as error:

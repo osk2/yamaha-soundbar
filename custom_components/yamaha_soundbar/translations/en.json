@@ -21,7 +21,8 @@
     "abort": {
       "already_configured": "This Yamaha soundbar is already configured.",
       "no_unique_id": "The discovered device did not provide a unique identifier.",
-      "not_supported": "The discovered device did not respond as a supported Yamaha soundbar."
+      "not_supported": "The discovered device did not respond as a supported Yamaha soundbar.",
+      "unsupported_model": "This soundbar uses the Linkplay A128 API (SR-X40A, SR-X50A or ATS-X500), which this integration does not support. For the SR-X40A, see [ha-yamaha-srx40a]({url})."
     }
   },
   "options": {
