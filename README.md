@@ -2,64 +2,71 @@
 
 # Yamaha Soundbar
 
-This component allows you to control Yamaha soundbar.
+Control Yamaha soundbars that use the Linkplay A118 module from Home Assistant, over your local network.
 
-Tested on the Yamaha YAS-109 and YAS-209. Other Linkplay A118 soundbars, including the ATS-1090 and ATS-2090, may also work; please report your experience in an issue.
+## Supported models
 
-The SR-X40A, SR-X50A and ATS-X500 use a different Linkplay API and are not supported by this integration. For the SR-X40A, see [ha-yamaha-srx40a](https://github.com/SpaceRichard/ha-yamaha-srx40a); that project has not verified the other models.
+| Model | Status |
+| --- | --- |
+| YAS-109, YAS-209 | Tested |
+| ATS-1090, ATS-2090 | Used by contributors and users |
+| SR-X40A, SR-X50A, ATS-X500 | Not supported: they use a different Linkplay API |
+| MusicCast models such as the YAS-706 | Not supported: use the built-in [Yamaha MusicCast integration](https://www.home-assistant.io/integrations/yamaha_musiccast/) |
 
-MusicCast models such as the YAS-706 can use Home Assistant's built-in [Yamaha MusicCast integration](https://www.home-assistant.io/integrations/yamaha_musiccast/).
+For the SR-X40A, see [ha-yamaha-srx40a](https://github.com/SpaceRichard/ha-yamaha-srx40a). That project has not verified the SR-X50A or ATS-X500.
 
 ## Installation
 
+Home Assistant 2024.11.0 or newer is required.
+
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=osk2&repository=yamaha-soundbar&category=integration)
 
-#### 1. Install custom component
- - Using HACS
- - Install manually: copy all files in `custom_components/yamaha_soundbar` to your `<config directory>/custom_components/yamaha_soundbar/` directory.
+1. Install with HACS using the button above, or copy `custom_components/yamaha_soundbar` to `<config directory>/custom_components/yamaha_soundbar`.
+2. Restart Home Assistant.
+3. Go to **Settings > Devices & services**. If your soundbar was discovered, confirm it. Otherwise select **Add integration > Yamaha Soundbar** and enter its host name or IP address.
 
-#### 2. Restart Home-Assistant.
-#### 3. Add Yamaha Soundbar from Settings > Devices & services > Add integration.
+A fixed IP address (DHCP reservation) for the soundbar is recommended.
 
-If Home Assistant discovers a supported LinkPlay soundbar, confirm the discovered device. Otherwise, select Yamaha Soundbar and enter its host or IP address.
+### Upgrading from YAML
 
-## Upgrading from version 3.1.9 and earlier.
+Existing `media_player: - platform: yamaha_soundbar` entries in `configuration.yaml` are imported automatically, including their settings. Once the soundbar appears under Devices & services, remove the YAML block.
 
-If you are upgrading from version 3.1.9 or earlier:
-#### 1. You will need to remove the old integration which is /custom_components/linkplay/ and then install the new integration.
-#### 2. You will need to update the platform configuration to `yamaha_soundbar` from `linkplay` in your `configuration.yaml` file.
+From version 3.1.9 or earlier, first remove `custom_components/linkplay` and change the platform in `configuration.yaml` from `linkplay` to `yamaha_soundbar`.
 
-### Configuration
+## Options
 
-Devices are configured through the Home Assistant UI. The integration validates the device before creating its entry and uses the device name when available.
+Select **Configure** on the integration to change:
 
-When upgrading an installation that already has `media_player: - platform: yamaha_soundbar` in `configuration.yaml`, Home Assistant imports its host, name, UUID, and settings into integration entries. After confirming the imported entries, remove the old YAML platform block.
+- **Source labels:** one `key: label` per line, for example `HDMI: Apple TV`. The default keys are `HDMI`, `optical` and `bluetooth`.
+- **Common sources:** extra sources in the same format
+- **Volume step** and **announce volume increase**
+- **Icecast metadata:** whether to read station names and song titles from radio streams
+- **Wi-Fi Direct for multiroom** and **turn off device LED**
+- **Last.fm API key:** used to look up cover art
 
-Use the integration's **Configure** action to edit source labels, volume step, Icecast metadata, multiroom behavior, LED behavior, and the optional Last.fm API key.
+## Entities
 
-### Controls
+| Entity | Controls |
+| --- | --- |
+| Media player | Power, volume, playback, source and grouping |
+| Switches | Clear voice, 3D surround, bass extension, mute |
+| Number | Subwoofer volume (-4 to 4) |
+| Selects | Input source, sound program |
 
-Each soundbar also gets these entities on its device page:
-- Switches: clear voice, 3D surround, bass extension and mute
-- Number: subwoofer volume (-4 to 4)
-- Selects: input source and sound program
+A sound control is unavailable if the soundbar does not report that setting. Most of these values are also available as media player attributes: `clear_voice`, `surround`, `bass_extension`, `subwoofer_volume`, `power_saving` and `sound_program`.
 
-A sound control is unavailable if the soundbar does not report that setting.
+## Actions
 
-### Sound settings service
+| Action | Purpose |
+| --- | --- |
+| `yamaha_soundbar.sound_settings` | Change several sound settings at once |
+| `yamaha_soundbar.join`, `yamaha_soundbar.unjoin` | Group and ungroup players |
+| `yamaha_soundbar.snapshot`, `yamaha_soundbar.restore` | Save and restore the current state, for example around an announcement |
+| `yamaha_soundbar.preset` | Play a preset stored on the device |
+| `yamaha_soundbar.play_track` | Play a track by name from the device's track list |
+| `yamaha_soundbar.command` | Send a device command such as `TimeSync` or `Rescan` |
 
-Use `yamaha_soundbar.sound_settings` to set one or more sound options in a single call.
-
-Available fields:
-- `sound_program` (string)
-- `subwoofer_volume` (integer, -4 to 4)
-- `surround` (boolean)
-- `clear_voice` (boolean)
-- `bass_extension` (boolean)
-- `mute` (boolean)
-- `power_saving` (boolean)
-
-Example:
+`sound_settings` accepts `sound_program` (`music`, `sports`, `tv program`, `game`, `movie` or `stereo`), `subwoofer_volume` (-4 to 4), and the on/off fields `surround`, `clear_voice`, `bass_extension`, `mute` and `power_saving`:
 
 ```yaml
 action: yamaha_soundbar.sound_settings
@@ -70,7 +77,11 @@ data:
   surround: true
 ```
 
-Current sound settings are exposed as media player attributes (`clear_voice`, `surround`, `bass_extension`, `subwoofer_volume`, `power_saving`, `sound_program`) for template entities and automations.
+## Troubleshooting
+
+- **The soundbar is not discovered:** add it by IP address. Discovery does not normally cross VLANs or subnets.
+- **Cannot connect:** check that the soundbar is powered, on the same network, and a supported model.
+- **Something else:** open the integration's menu, select **Download diagnostics**, and attach the file to a [new issue](https://github.com/osk2/yamaha-soundbar/issues). Host addresses, names, network details and API keys are left out.
 
 ## Running tests
 
@@ -91,12 +102,6 @@ On macOS with a newer Xcode compiler, installing the historical `lru-dict` depen
 ```bash
 CFLAGS="-Wno-error=incompatible-function-pointer-types" python -m pip install -r requirements_test.txt
 ```
-
-## Todo
-
-1. Validate autodiscovery across supported soundbar models.
-2. Add on/off support.
-3. Add other API features.
 
 ## License
 
