@@ -27,4 +27,5 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install "homeassistant==${{ matrix.homeassistant }}" 'pycares<5' 'pytest<9' 'pytest-asyncio<1'
       - name: Test forwarding and unload
-        run: python -m pytest -q tests/test_entry_forwarding.py
+        # The shared conftest needs a plugin this Home Assistant matrix does not install.
+        run: python -m pytest -q --noconftest tests/test_entry_forwarding.py
