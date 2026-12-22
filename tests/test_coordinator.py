@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.dt import utcnow
@@ -243,8 +244,10 @@ async def test_each_entry_has_its_own_coordinator(hass):
     """Service targets come from the loaded entries."""
     entries = [add_entry(hass, unique_id) for unique_id in ("one", "two")]
     with patch.object(YamahaDevice, "async_poll", AsyncMock()):
+        # The first setup of a domain sets up all of its entries.
         assert await hass.config_entries.async_setup(entries[0].entry_id)
         await hass.async_block_till_done()
+        assert [entry.state for entry in entries] == [ConfigEntryState.LOADED] * 2
         players = [entry.runtime_data.player for entry in entries]
         assert players[0] is not players[1]
         assert get_players(hass) == players
