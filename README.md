@@ -77,6 +77,8 @@ data:
   surround: true
 ```
 
+To turn the soundbar on or off, use the media player's own power actions. `power_saving` is the raw device value, and its meaning depends on the model: on the YAS-109, `true` is on and `false` is standby.
+
 ## Troubleshooting
 
 - **The soundbar is not discovered:** add it by IP address. Discovery does not normally cross VLANs or subnets.
