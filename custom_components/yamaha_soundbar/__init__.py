@@ -106,6 +106,10 @@ async def async_setup(hass, config):
         entity_ids = service.data.get(ATTR_ENTITY_ID)
         entities = hass.data[DOMAIN].entities
 
+        # An explicitly empty grouping target must not mean every device.
+        if service.service in (SERVICE_JOIN, SERVICE_UNJOIN) and entity_ids == []:
+            return
+
         if entity_ids:
             if entity_ids == 'all':
                 entity_ids = [e.entity_id for e in entities]
@@ -120,7 +124,8 @@ async def async_setup(hass, config):
                 _LOGGER.debug("**JOIN** set clients %s for master %s",
                               [e.entity_id for e in client_entities],
                               master[0].entity_id)
-                await master[0].async_join(client_entities)
+                if client_entities:
+                    await master[0].async_join(client_entities)
 
         elif service.service == SERVICE_UNJOIN:
             _LOGGER.debug("**UNJOIN** entities: %s", entities)
