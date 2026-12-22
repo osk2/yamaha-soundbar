@@ -126,6 +126,28 @@ async def test_one_scheduled_poll_updates_all_entities(hass, bar):
     assert DOMAIN not in hass.data
 
 
+@pytest.mark.parametrize("online", [True, False])
+async def test_setup_polls_before_the_first_interval(hass, online):
+    """Entities reflect the soundbar as soon as the entry is set up."""
+    device = Soundbar()
+    device.online = online
+
+    async def call(self, cmd, jsn):
+        return await device.answer(cmd)
+
+    entry = add_entry(hass)
+    with patch.object(YamahaDevice, "async_call_yamaha_httpapi", call):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert device.polls == 1
+        unavailable = {
+            state.state == STATE_UNAVAILABLE for state in states(hass, entry).values()
+        }
+        assert unavailable == {not online}
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
 async def test_failure_and_recovery(hass, bar):
     """All entities follow the connection to the soundbar."""
     entry, device = bar

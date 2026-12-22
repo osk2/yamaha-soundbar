@@ -216,6 +216,10 @@ async def async_setup_entry(hass, entry):
     entry.runtime_data = YamahaCoordinator(hass, entry)
     # The controls follow the media player, so it has to exist first.
     await hass.config_entries.async_forward_entry_setups(entry, ['media_player'])
+    # Poll once now instead of showing default states for an interval. A soundbar
+    # that does not answer stays unavailable and is polled again as usual.
+    if entry.runtime_data.player is not None:
+        await entry.runtime_data.async_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, CONTROL_PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
