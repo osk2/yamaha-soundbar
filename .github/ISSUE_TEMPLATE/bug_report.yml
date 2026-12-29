@@ -15,9 +15,14 @@ body:
         - YAS-209
         - ATS-1090
         - ATS-2090
-        - Other (name it below)
+        - Other
     validations:
       required: true
+  - type: input
+    id: other_model
+    attributes:
+      label: Other model
+      description: Only needed if you chose Other above.
   - type: input
     id: integration_version
     attributes:
