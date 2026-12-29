@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in the integration is not working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please update to the [latest release](https://github.com/osk2/yamaha-soundbar/releases/latest) and restart Home Assistant first, in case the problem is already fixed.
+  - type: dropdown
+    id: model
+    attributes:
+      label: Soundbar model
+      options:
+        - YAS-109
+        - YAS-209
+        - ATS-1090
+        - ATS-2090
+        - Other (name it below)
+    validations:
+      required: true
+  - type: input
+    id: integration_version
+    attributes:
+      label: Integration version
+      description: Shown on the Yamaha Soundbar page under Settings > Devices & services.
+      placeholder: 3.5.2
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      description: Shown under Settings > About.
+      placeholder: 2026.12.0
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Tell us what you did, what you expected and what happened instead. Include the exact error message or a screenshot if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: Open the integration's menu, select **Download diagnostics**, and drag the file here. Host addresses, names, network details and API keys are left out. If you can't download it, tell us why.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log messages
+      description: Any `yamaha_soundbar` lines from Settings > System > Logs. Remove anything private, such as IP addresses, Wi-Fi names and keys.
+      render: text
