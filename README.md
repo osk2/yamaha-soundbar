@@ -39,6 +39,7 @@ Select **Configure** on the integration to change:
 
 - **Source labels:** one `key: label` per line, for example `HDMI: Apple TV`. The default keys are `HDMI`, `optical` and `bluetooth`.
 - **Common sources:** extra sources in the same format
+- **Ignored sources:** sources to hide from the source list, one key or label per line
 - **Volume step** and **announce volume increase**
 - **Icecast metadata:** whether to read station names and song titles from radio streams
 - **Wi-Fi Direct for multiroom** and **turn off device LED**
@@ -64,7 +65,9 @@ A sound control is unavailable if the soundbar does not report that setting. Mos
 | `yamaha_soundbar.snapshot`, `yamaha_soundbar.restore` | Save and restore the current state, for example around an announcement |
 | `yamaha_soundbar.preset` | Play a preset stored on the device |
 | `yamaha_soundbar.play_track` | Play a track by name from the device's track list |
-| `yamaha_soundbar.command` | Send a device command such as `TimeSync` or `Rescan` |
+| `yamaha_soundbar.command` | Send a device command such as `TimeSync` or `Rescan` (administrators only) |
+
+A snapshot or announcement stops Spotify, and only the volume is restored afterwards. Start Spotify again from the app.
 
 `sound_settings` accepts `sound_program` (`music`, `sports`, `tv program`, `game`, `movie` or `stereo`), `subwoofer_volume` (-4 to 4), and the on/off fields `surround`, `clear_voice`, `bass_extension`, `mute` and `power_saving`:
 
@@ -104,6 +107,10 @@ On macOS with a newer Xcode compiler, installing the historical `lru-dict` depen
 ```bash
 CFLAGS="-Wno-error=incompatible-function-pointer-types" python -m pip install -r requirements_test.txt
 ```
+
+## Credits
+
+This integration is based on [home-assistant-custom-components-linkplay](https://github.com/nagyrobi/home-assistant-custom-components-linkplay) by nagyrobi, Limych and nicjo814.
 
 ## License
 

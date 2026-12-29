@@ -34,7 +34,7 @@ unjoin:
 
 snapshot:
   name: Snapshot
-  description: Prepare the player to play TTS and save the current state of it for restore afterwards. Current playback will stop.
+  description: Prepare the player to play TTS and save the current state of it for restore afterwards. Current playback will stop. Spotify playback is not resumed by restore, only its volume.
   fields:
     entity_id:
       name: Entity ID
