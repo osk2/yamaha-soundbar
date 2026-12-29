@@ -123,7 +123,7 @@ DEFAULT_VOLUME_STEP = 5
 DEFAULT_ANNOUNCE_VOLUME_INCREASE = 15
 
 DEBUGSTR_ATTR = True
-LASTFM_API_BASE = 'http://ws.audioscrobbler.com/2.0/?method='
+LASTFM_API_BASE = 'https://ws.audioscrobbler.com/2.0/?method='
 MAX_VOL = 100
 FW_MROOM_RTR_MIN = '4.2.8020'
 FW_RAKOIT_UART_MIN = '4.2.9326'
@@ -400,6 +400,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         hass,
         config_entry.runtime_data,
         entity_unique_id,
+        data.get(CONF_SOURCE_IGNORE),
     )
     async_add_entities([yamaha])
 
@@ -450,10 +451,12 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
                  state,
                  hass,
                  coordinator,
-                 entity_unique_id=None):
+                 entity_unique_id=None,
+                 source_ignore=None):
         """Initialize the media player."""
         super().__init__(coordinator)
         self._command_tasks = set()
+        self._source_ignore = source_ignore or []
         self._uuid = uuid
         self._entity_unique_id = entity_unique_id or uuid
         self._fw_ver = '1.0.0'
@@ -542,7 +545,6 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
         self._snap_state = STATE_UNKNOWN
         self._snap_volume = 0
         self._snap_spotify = False
-        self._snap_spotify_volumeonly = False
         self._snap_mass = False
         self._snap_nometa = False
         self._snap_playing_mediabrowser = False
@@ -575,6 +577,8 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
     async def async_call_yamaha_httpapi(self, cmd, jsn):
         """Get the latest data from HTTPAPI service."""
         url = "https://{0}/httpapi.asp?command={1}".format(self._host, cmd)
+        # Keep the Wi-Fi key out of the logs.
+        log_cmd = 'setNetwork:***' if cmd.startswith('setNetwork:') else cmd
 
         if self._first_update:
             timeout = 10
@@ -588,11 +592,11 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
                 async with websession.get(url, ssl=ssl_ctx) as response:
                     if response.status != HTTPStatus.OK:
                         _LOGGER.error(
-                            "For: %s (%s) async get failed, response code: %s Full message: %s",
+                            "For: %s (%s) async get failed, response code: %s, command: %s",
                             self._name,
                             self._host,
                             response.status,
-                            response,
+                            log_cmd,
                         )
                         return False
                     if jsn:
@@ -605,7 +609,7 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
             )
             return False
 
-        _LOGGER.debug("For: %s  cmd: %s  resp: %s", self._name, cmd, data)
+        _LOGGER.debug("For: %s  cmd: %s  resp: %s", self._name, log_cmd, data)
         return data
 
     async def async_call_yamaha_tcpuart(self, cmd):
@@ -1005,7 +1009,7 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
 
             elif self._playing_webplaylist:
                 if self._state != MediaPlayerState.IDLE:
-                    self.async_update_via_upnp()
+                    await self.async_update_via_upnp()
 
             else:
                 #_LOGGER.debug("09 it's playing something else: %s, %s", self.entity_id, self._name)
@@ -1055,7 +1059,7 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
                         await self.async_get_local_mediasource_metadata_from_path()
 
                 self._new_song = await self.async_is_playing_new_track()
-                if self._lastfm_api_key is not None and self._new_song and not self._playing_mass:
+                if self._lastfm_api_key and self._new_song and not self._playing_mass:
                     #_LOGGER.debug("11 Update async_get_lastfm_coverart %s, %s", self.entity_id, self._name)
                     await self.async_get_lastfm_coverart()
 
@@ -1137,7 +1141,12 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
             del source_list['wifi']
 
         if len(self._source_list) > 0:
-            return list(source_list.values())
+            # Sources can be ignored by key or by label.
+            return [
+                label
+                for key, label in source_list.items()
+                if key not in self._source_ignore and label not in self._source_ignore
+            ]
         else:
             return None
 
@@ -1950,14 +1959,11 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
                 data = await response.json(content_type=None) #response.text()
 
             else:
-                _LOGGER.error(
-                    "Get failed, response code: %s Full message: %s",
-                    response.status,
-                    response,
-                )
+                # The full response would include the API key in its URL.
+                _LOGGER.error("Last.fm request failed, response code: %s", response.status)
                 return False
 
-        except (asyncio.TimeoutError, aiohttp.ClientError) as error:
+        except (asyncio.TimeoutError, aiohttp.ClientError, ValueError) as error:
             _LOGGER.error(
                 "Failed communicating with LastFM '%s': %s", self._name, type(error)
             )
@@ -1973,10 +1979,13 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
 
         coverart_url = None
         lfmdata = await self.call_update_lastfm('track.getInfo', "artist={0}&track={1}".format(self._media_artist, self._media_title))
+        if not lfmdata:
+            self._media_image_url = None
+            return
 
         try:
             coverart_url = lfmdata['track']['album']['image'][3]['#text']
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, IndexError, TypeError):
             coverart_url = None
 
         if coverart_url == '' or coverart_url == None:
@@ -2598,6 +2607,7 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
 
     async def async_execute_command(self, command, notif):
         """Execute desired command against the player using factory API."""
+        log_value = None
         if command.startswith('MCU'):
             value = await self.async_call_yamaha_tcpuart(command)
         elif command == 'Reboot':
@@ -2617,6 +2627,9 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
                 value = value + ", key: " + newkey
             else:
                 value = "key: " + newkey
+            log_value = value.replace(newkey, '***')
+            # The key is not logged, so the notification is the only place to read it.
+            notif = True
         elif command.startswith('SetApSSIDName:'):
             ssidnam = command.replace('SetApSSIDName:', '').strip()
             if ssidnam != '':
@@ -2652,7 +2665,7 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
             value = "No such command implemented."
             _LOGGER.warning("Player %s command: %s, result: %s", self.entity_id, command, value)
 
-        _LOGGER.debug("Player %s executed command: %s, result: %s", self.entity_id, command, value)
+        _LOGGER.debug("Player %s executed command: %s, result: %s", self.entity_id, command, log_value or value)
 
         if notif:
             persistent_notification.async_create(self.hass, "<b>Executed command:</b><br>{0}<br><b>Result:</b><br>{1}".format(command, value), title=self.entity_id)
@@ -2687,10 +2700,9 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
 
             if self._playing_spotify:
                 if not switchinput:
-                    await self.async_preset_snap_via_upnp(str(self._preset_key))
+                    # Spotify can't be resumed from here, so only the volume is restored.
+                    self._snap_seek = False
                     await self.async_call_yamaha_httpapi("setPlayerCmd:stop", None)
-                else:
-                    self._snap_spotify_volumeonly = True
                 self._snap_spotify = True
                 self._snap_volume = int(self._volume)
                 return
@@ -2749,10 +2761,7 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
 
             if self._snap_spotify:
                 self._snap_spotify = False
-                if not self._snap_spotify_volumeonly:
-                    await self.async_call_yamaha_httpapi("MCUKeyShortClick:{0}".format(str(self._preset_key)), None)
                 self._snapshot_active = False
-                self._snap_spotify_volumeonly = False
                 # await self.async_schedule_update_ha_state(True)
 
             elif self._snap_mass:
@@ -2993,77 +3002,6 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
 
         if len(trackq) > 0:
             self._trackq = trackq
-
-    async def async_preset_snap_via_upnp(self, presetnum):
-        """Save current playlist to a preset via UPNP."""
-        if self._upnp_device is None or not self._playing_spotify:
-            return
-
-        media_info = dict()
-
-        self._service = self._upnp_device.service('urn:schemas-wiimu-com:service:PlayQueue:1')
-        #_LOGGER.debug("PlayQueue for: %s, UPNP service:%s", self.entity_id, self._service)
-
-        try:
-            media_info = await self._service.action("SetSpotifyPreset").async_call(KeyIndex=int(presetnum))
-            _LOGGER.debug("PlayQueue/SetSpotifyPreset for: %s, UPNP media_info:%s", self.entity_id, media_info)
-            result = str(media_info.get('Result'))
-        except Exception as error:
-            _LOGGER.debug("SetSpotifyPreset UPNP error for: %s, presetnum: %s, error: %s", self.entity_id, presetnum, error)
-            return
-
-        preset_map = dict()
-
-        try:
-            preset_map = await self._service.action("GetKeyMapping").async_call()
-            preset_map = preset_map.get('QueueContext')
-        except Exception:
-            _LOGGER.debug("GetKeyMapping UPNP error: %s", self.entity_id)
-            return
-
-        try:
-            xml_tree = ET.fromstring(preset_map)
-        except (ET.ParseError, TypeError):
-            _LOGGER.debug("Invalid UPnP preset map for %s", self.entity_id)
-            return
-
-        if xml_tree.find('Key'+presetnum) is None:
-            _LOGGER.error("Preset Map error: %s num: %s. Please create a Spotify preset first with the mobile app for this player. Tree: %s", self.entity_id, presetnum, preset_map)
-            persistent_notification.async_create(self.hass, "<b>Preset Map error:</b><br><br><br>This player can't store presets yet!<br>Please create a preset first manually with the mobile app for this player and then try again.", title=self.entity_id)
-            return
-
-        import time
-        tme = time.strftime('%Y-%m-%d %H:%M:%S')
-
-        try:
-            xml_tree.find('Key'+presetnum+'/Name').text = "Snapshot set by Home Assistant ("+result+")_#~" + tme
-        except AttributeError:
-            data=xml_tree.find('Key'+presetnum)
-            snap=ET.SubElement(data,'Name')
-            snap.text = "Snapshot set by Home Assistant ("+result+")_#~" + tme
-
-        try:
-            xml_tree.find('Key'+presetnum+'/Source').text = "SPOTIFY"
-        except AttributeError:
-            data=xml_tree.find('Key'+presetnum)
-            snap=ET.SubElement(data,'Source')
-            snap.text = "SPOTIFY"
-
-        try:
-            xml_tree.find('Key'+presetnum+'/PicUrl').text = "https://brands.home-assistant.io/_/media_player/icon.png"
-        except AttributeError:
-            data=xml_tree.find('Key'+presetnum)
-            snap=ET.SubElement(data,'PicUrl')
-            snap.text = "https://brands.home-assistant.io/_/media_player/icon.png"
-
-        preset_map = ET.tostring(xml_tree, encoding='unicode')
-
-        try:
-            await self._service.action("SetKeyMapping").async_call(QueueContext=preset_map)
-        except Exception:
-            _LOGGER.debug("SetKeyMapping UPNP error: %s, %s", self.entity_id, preset_map)
-            return
-
 
     async def async_browse_media(self, media_content_type=None, media_content_id=None):
         """Implement the websocket media browsing helper."""

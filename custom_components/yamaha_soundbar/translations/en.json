@@ -37,7 +37,7 @@
           "lastfm_api_key": "Last.fm API key",
           "led_off": "Turn off device LED",
           "multiroom_wifidirect": "Use Wi-Fi Direct for multiroom",
-          "source_ignore": "Ignored sources (one per line)",
+          "source_ignore": "Ignored sources (one key or label per line)",
           "sources": "Source labels (one key: label per line)",
           "volume_step": "Volume step"
         }

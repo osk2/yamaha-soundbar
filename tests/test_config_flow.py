@@ -215,6 +215,7 @@ async def test_options_source_fields_are_multiline(hass):
     fields = {str(key): value for key, value in form["data_schema"].schema.items()}
     for name in ("sources", "common_sources", "source_ignore"):
         assert fields[name].config["multiline"] is True
+    assert fields["lastfm_api_key"].config["type"] == "password"
 
 
 def test_options_flow_allows_read_only_config_entry():

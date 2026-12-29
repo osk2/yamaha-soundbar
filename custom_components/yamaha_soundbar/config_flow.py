@@ -9,7 +9,11 @@ from homeassistant.config_entries import ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from . import DOMAIN
 from .media_player import (
@@ -51,6 +55,7 @@ OPTION_KEYS = (
 )
 
 MULTILINE_TEXT = TextSelector(TextSelectorConfig(multiline=True))
+PASSWORD_TEXT = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 USER_SCHEMA = vol.Schema(
     {
@@ -367,7 +372,7 @@ class YamahaSoundbarOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_LASTFM_API_KEY,
                     description={'suggested_value': defaults[CONF_LASTFM_API_KEY]},
-                ): cv.string,
+                ): PASSWORD_TEXT,
                 vol.Required(
                     CONF_LEDOFF,
                     default=defaults[CONF_LEDOFF],

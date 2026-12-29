@@ -9,6 +9,7 @@ import voluptuous as vol
 
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 
 from .coordinator import YamahaCoordinator
 
@@ -197,8 +198,8 @@ async def async_setup(hass, config):
         DOMAIN, SERVICE_UNJOIN, async_service_handle, schema=SERVICE_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_PRESET, async_service_handle, schema=PRESET_BUTTON_SCHEMA)
-    hass.services.async_register(
-        DOMAIN, SERVICE_CMD, async_service_handle, schema=CMND_SERVICE_SCHEMA)
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_CMD, async_service_handle, schema=CMND_SERVICE_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_SNAP, async_service_handle, schema=SNAP_SERVICE_SCHEMA)
     hass.services.async_register(
