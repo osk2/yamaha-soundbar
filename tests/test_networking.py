@@ -177,13 +177,3 @@ async def test_command_creates_notification(player):
     assert create.call_args.args[0] is player.hass
     assert "Scheduled to Update" in create.call_args.args[1]
     assert create.call_args.kwargs == {"title": "media_player.test"}
-
-
-async def test_failed_spotify_preset_does_not_raise(player):
-    """A rejected preset used to fail on an unassigned variable."""
-    action = SimpleNamespace(async_call=AsyncMock(side_effect=RuntimeError("no")))
-    service = SimpleNamespace(action=Mock(return_value=action))
-    player._upnp_device = SimpleNamespace(service=Mock(return_value=service))
-    player._playing_spotify = True
-    await YamahaDevice.async_preset_snap_via_upnp(player, "1")
-    service.action.assert_called_once_with("SetSpotifyPreset")

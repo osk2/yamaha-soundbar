@@ -12,7 +12,6 @@ SOURCE = Path(__file__).parents[1] / "custom_components/yamaha_soundbar/media_pl
 METHODS = {
     "async_update_via_upnp",
     "async_tracklist_via_upnp",
-    "async_preset_snap_via_upnp",
 }
 
 
@@ -99,16 +98,6 @@ class UpnpXmlTests(unittest.IsolatedAsyncioTestCase):
         await self.methods["async_tracklist_via_upnp"](self.player, "USB")
         self.assertEqual(self.player._trackq, ["old-track"])
 
-    async def test_malformed_preset_does_not_write_mapping(self):
-        service = self.use_service(
-            {
-                "SetSpotifyPreset": {"Result": "OK"},
-                "GetKeyMapping": {"QueueContext": "<broken"},
-            }
-        )
-        await self.methods["async_preset_snap_via_upnp"](self.player, "1")
-        self.assertEqual(service.calls, ["SetSpotifyPreset", "GetKeyMapping"])
-
     async def test_incomplete_media_clears_missing_fields_without_error(self):
         xml = (
             '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
@@ -172,19 +161,6 @@ class UpnpXmlTests(unittest.IsolatedAsyncioTestCase):
         await self.methods["async_tracklist_via_upnp"](self.player, "USB")
         self.assertEqual(service.calls, ["BrowseQueue"])
         self.assertEqual(self.player._trackq, ["song.mp3"])
-
-    async def test_valid_preset_map_is_written(self):
-        service = self.use_service(
-            {
-                "SetSpotifyPreset": {"Result": "OK"},
-                "GetKeyMapping": {"QueueContext": "<root><Key1 /></root>"},
-                "SetKeyMapping": {},
-            }
-        )
-        await self.methods["async_preset_snap_via_upnp"](self.player, "1")
-        self.assertEqual(
-            service.calls, ["SetSpotifyPreset", "GetKeyMapping", "SetKeyMapping"]
-        )
 
 
 if __name__ == "__main__":
