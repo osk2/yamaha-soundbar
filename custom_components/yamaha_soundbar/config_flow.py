@@ -344,6 +344,7 @@ class YamahaSoundbarOptionsFlow(OptionsFlow):
             CONF_SOURCE_IGNORE: '\n'.join(
                 current.get(CONF_SOURCE_IGNORE, [])
             ),
+            # The media player uses the built-in sources when this is empty.
             CONF_SOURCES: _mapping_to_text(current.get(CONF_SOURCES) or SOURCES),
             CONF_VOLUME_STEP: current.get(CONF_VOLUME_STEP, DEFAULT_VOLUME_STEP),
         }

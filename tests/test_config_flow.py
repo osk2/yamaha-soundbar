@@ -201,6 +201,12 @@ async def test_options_optional_fields_can_be_cleared(hass):
     assert options["source_ignore"] == []
 
 
+async def test_options_empty_sources_show_built_in_sources(hass):
+    """Show the sources the player uses when the saved mapping is empty."""
+    options = await save_options(hass, {"sources": {}})
+    assert options["sources"] == media_player.SOURCES
+
+
 async def test_options_source_fields_are_multiline(hass):
     """Show text areas for the fields that take one item per line."""
     entry = MockConfigEntry(domain=DOMAIN, unique_id="abc", data={"host": HOST})
