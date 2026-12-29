@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig
 
 from . import DOMAIN
 from .media_player import (
@@ -48,6 +49,8 @@ OPTION_KEYS = (
     CONF_SOURCES,
     CONF_VOLUME_STEP,
 )
+
+MULTILINE_TEXT = TextSelector(TextSelectorConfig(multiline=True))
 
 USER_SCHEMA = vol.Schema(
     {
@@ -294,7 +297,9 @@ class YamahaSoundbarOptionsFlow(OptionsFlow):
         if user_input is not None:
             try:
                 sources = _text_to_mapping(user_input[CONF_SOURCES])
-                common_sources = _text_to_mapping(user_input[CONF_COMMONSOURCES])
+                common_sources = _text_to_mapping(
+                    user_input.get(CONF_COMMONSOURCES, '')
+                )
             except ValueError:
                 errors['base'] = 'invalid_sources'
             else:
@@ -306,13 +311,15 @@ class YamahaSoundbarOptionsFlow(OptionsFlow):
                         ],
                         CONF_COMMONSOURCES: common_sources,
                         CONF_ICECAST_METADATA: user_input[CONF_ICECAST_METADATA],
-                        CONF_LASTFM_API_KEY: user_input[CONF_LASTFM_API_KEY],
+                        # None turns cover art lookups off.
+                        CONF_LASTFM_API_KEY: user_input.get(CONF_LASTFM_API_KEY)
+                        or None,
                         CONF_LEDOFF: user_input[CONF_LEDOFF],
                         CONF_MULTIROOM_WIFIDIRECT: user_input[
                             CONF_MULTIROOM_WIFIDIRECT
                         ],
                         CONF_SOURCE_IGNORE: _lines_to_list(
-                            user_input[CONF_SOURCE_IGNORE]
+                            user_input.get(CONF_SOURCE_IGNORE, '')
                         ),
                         CONF_SOURCES: sources,
                         CONF_VOLUME_STEP: user_input[CONF_VOLUME_STEP],
@@ -329,7 +336,7 @@ class YamahaSoundbarOptionsFlow(OptionsFlow):
             CONF_ICECAST_METADATA: current.get(
                 CONF_ICECAST_METADATA, DEFAULT_ICECAST_UPDATE
             ),
-            CONF_LASTFM_API_KEY: current.get(CONF_LASTFM_API_KEY, ''),
+            CONF_LASTFM_API_KEY: current.get(CONF_LASTFM_API_KEY) or '',
             CONF_LEDOFF: current.get(CONF_LEDOFF, DEFAULT_LEDOFF),
             CONF_MULTIROOM_WIFIDIRECT: current.get(
                 CONF_MULTIROOM_WIFIDIRECT, DEFAULT_MULTIROOM_WIFIDIRECT
@@ -337,26 +344,29 @@ class YamahaSoundbarOptionsFlow(OptionsFlow):
             CONF_SOURCE_IGNORE: '\n'.join(
                 current.get(CONF_SOURCE_IGNORE, [])
             ),
-            CONF_SOURCES: _mapping_to_text(current.get(CONF_SOURCES, SOURCES)),
+            # The media player uses the built-in sources when this is empty.
+            CONF_SOURCES: _mapping_to_text(current.get(CONF_SOURCES) or SOURCES),
             CONF_VOLUME_STEP: current.get(CONF_VOLUME_STEP, DEFAULT_VOLUME_STEP),
         }
+        # Home Assistant rejects blank required fields. Optional fields use a
+        # suggested value because a default would undo clearing them.
         schema = vol.Schema(
             {
                 vol.Required(
                     CONF_ANNOUNCE_VOLUME_INCREASE,
                     default=defaults[CONF_ANNOUNCE_VOLUME_INCREASE],
                 ): vol.All(int, vol.Range(min=0, max=50)),
-                vol.Required(
+                vol.Optional(
                     CONF_COMMONSOURCES,
-                    default=defaults[CONF_COMMONSOURCES],
-                ): cv.string,
+                    description={'suggested_value': defaults[CONF_COMMONSOURCES]},
+                ): MULTILINE_TEXT,
                 vol.Required(
                     CONF_ICECAST_METADATA,
                     default=defaults[CONF_ICECAST_METADATA],
                 ): vol.In(ICECAST_METADATA_OPTIONS),
-                vol.Required(
+                vol.Optional(
                     CONF_LASTFM_API_KEY,
-                    default=defaults[CONF_LASTFM_API_KEY],
+                    description={'suggested_value': defaults[CONF_LASTFM_API_KEY]},
                 ): cv.string,
                 vol.Required(
                     CONF_LEDOFF,
@@ -366,14 +376,14 @@ class YamahaSoundbarOptionsFlow(OptionsFlow):
                     CONF_MULTIROOM_WIFIDIRECT,
                     default=defaults[CONF_MULTIROOM_WIFIDIRECT],
                 ): cv.boolean,
-                vol.Required(
+                vol.Optional(
                     CONF_SOURCE_IGNORE,
-                    default=defaults[CONF_SOURCE_IGNORE],
-                ): cv.string,
+                    description={'suggested_value': defaults[CONF_SOURCE_IGNORE]},
+                ): MULTILINE_TEXT,
                 vol.Required(
                     CONF_SOURCES,
                     default=defaults[CONF_SOURCES],
-                ): cv.string,
+                ): MULTILINE_TEXT,
                 vol.Required(
                     CONF_VOLUME_STEP,
                     default=defaults[CONF_VOLUME_STEP],
