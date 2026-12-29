@@ -119,7 +119,7 @@ command:
             - 'SetApSSIDName: NewWifiName'
     notify:
       name: Notification
-      description: Displays the result of the command as a persistent notification in Lovelace UI (optional, defaults to True). Set to False during automations to avoid seeing these.
+      description: Displays the result of the command as a persistent notification in Lovelace UI (optional, defaults to True). Set to False during automations to avoid seeing these. SetRandomWifiKey always shows a notification, because the new key is not logged. Every Home Assistant user can read it, so dismiss it once you have saved the key.
       example: false
       required: false
       default: true
