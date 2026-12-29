@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -141,6 +142,73 @@ async def test_options_flow_opens(hass):
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
+
+
+async def save_options(hass, data, **changes):
+    """Submit the Configure screen the way the frontend does."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="abc", data={"host": HOST, **data})
+    entry.add_to_hass(hass)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    schema = form["data_schema"].schema
+    submitted = {
+        str(key): key.default() for key in schema if isinstance(key, vol.Required)
+    }
+    # The frontend refuses to submit a blank required field.
+    assert "" not in submitted.values()
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], {**submitted, **changes}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    return result["data"]
+
+
+async def test_options_save_with_blank_optional_fields(hass):
+    """Change the volume step without entering any optional value."""
+    options = await save_options(hass, {}, volume_step=1)
+    assert options["volume_step"] == 1
+    assert options["sources"] == media_player.SOURCES
+    assert options["common_sources"] == {}
+    assert options["source_ignore"] == []
+    assert options["lastfm_api_key"] is None
+
+
+async def test_options_save_multiple_sources(hass):
+    """Accept one source per line."""
+    options = await save_options(
+        hass,
+        {},
+        sources="HDMI: Apple TV\noptical: TV",
+        common_sources="wifi: Wi-Fi\nudisk: USB",
+        source_ignore="one\ntwo",
+    )
+    assert options["sources"] == {"HDMI": "Apple TV", "optical": "TV"}
+    assert options["common_sources"] == {"wifi": "Wi-Fi", "udisk": "USB"}
+    assert options["source_ignore"] == ["one", "two"]
+
+
+async def test_options_optional_fields_can_be_cleared(hass):
+    """Do not restore old values when optional fields are cleared."""
+    options = await save_options(
+        hass,
+        {
+            "common_sources": {"wifi": "Wi-Fi"},
+            "lastfm_api_key": "key",
+            "source_ignore": ["one"],
+        },
+    )
+    assert options["common_sources"] == {}
+    assert options["lastfm_api_key"] is None
+    assert options["source_ignore"] == []
+
+
+async def test_options_source_fields_are_multiline(hass):
+    """Show text areas for the fields that take one item per line."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="abc", data={"host": HOST})
+    entry.add_to_hass(hass)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    fields = {str(key): value for key, value in form["data_schema"].schema.items()}
+    for name in ("sources", "common_sources", "source_ignore"):
+        assert fields[name].config["multiline"] is True
 
 
 def test_options_flow_allows_read_only_config_entry():
