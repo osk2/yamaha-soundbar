@@ -1,4 +1,4 @@
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
+[![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
 
 # Yamaha Soundbar
 
@@ -17,11 +17,11 @@ For the SR-X40A, see [ha-yamaha-srx40a](https://github.com/SpaceRichard/ha-yamah
 
 ## Installation
 
-Home Assistant 2024.11.0 or newer is required.
+Yamaha Soundbar is in the [HACS](https://hacs.xyz) default store, so you don't need to add a custom repository. Home Assistant 2024.11.0 or newer is required.
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=osk2&repository=yamaha-soundbar&category=integration)
 
-1. Install with HACS using the button above, or copy `custom_components/yamaha_soundbar` to `<config directory>/custom_components/yamaha_soundbar`.
+1. In HACS, search for **Yamaha Soundbar** and download it, or use the button above. To install without HACS, copy `custom_components/yamaha_soundbar` to `<config directory>/custom_components/yamaha_soundbar`.
 2. Restart Home Assistant.
 3. Go to **Settings > Devices & services**. If your soundbar was discovered, confirm it. Otherwise select **Add integration > Yamaha Soundbar** and enter its host name or IP address.
 
@@ -86,7 +86,7 @@ To turn the soundbar on or off, use the media player's own power actions. `power
 
 - **The soundbar is not discovered:** add it by IP address. Discovery does not normally cross VLANs or subnets.
 - **Cannot connect:** check that the soundbar is powered, on the same network, and a supported model.
-- **Something else:** open the integration's menu, select **Download diagnostics**, and attach the file to a [new issue](https://github.com/osk2/yamaha-soundbar/issues). Host addresses, names, network details and API keys are left out.
+- **Something else:** open the integration's menu, select **Download diagnostics**, and attach the file to a [bug report](https://github.com/osk2/yamaha-soundbar/issues/new/choose). Host addresses, names, network details and API keys are left out.
 
 ## Running tests
 
