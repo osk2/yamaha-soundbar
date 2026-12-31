@@ -97,6 +97,17 @@ async def test_spotify_snapshot_leaves_presets_alone(bar):
     assert not [cmd for cmd in commands if "seek" in cmd]
 
 
+async def test_seek_is_logged(bar, caplog):
+    """Log the requested position when seeking."""
+    player, _, commands = bar
+    player._duration = 60
+    commands.clear()
+    with caplog.at_level(logging.DEBUG, logger=MODULE):
+        await player.async_media_seek(5)
+    assert "DUR: 60 POS: 5" in caplog.text
+    assert "setPlayerCmd:seek:5" in commands
+
+
 async def test_web_playlist_metadata_is_loaded(bar):
     """Load Tidal and Deezer track details."""
     player, status, _ = bar

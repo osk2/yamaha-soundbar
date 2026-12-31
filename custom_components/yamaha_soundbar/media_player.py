@@ -1599,7 +1599,7 @@ class YamahaDevice(CoordinatorEntity, MediaPlayerEntity):
     async def async_media_seek(self, position):
         """Send media_seek command to media player."""
         if not self._slave_mode:
-            _LOGGER.debug("Seek. Device: %s, DUR: %s POS: %", self.name, self._duration, position)
+            _LOGGER.debug("Seek. Device: %s, DUR: %s POS: %s", self.name, self._duration, position)
             if self._duration > 0 and position >= 0 and position <= self._duration:
                 value = await self.async_call_yamaha_httpapi("setPlayerCmd:seek:{0}".format(str(position)), None)
                 self._position_updated_at = utcnow()
