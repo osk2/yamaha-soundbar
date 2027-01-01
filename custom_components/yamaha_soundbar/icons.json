@@ -1,5 +1,16 @@
 {
   "entity": {
+    "binary_sensor": {
+      "subwoofer_connection": {
+        "default": "mdi:speaker-wireless"
+      },
+      "surround_left_connection": {
+        "default": "mdi:speaker-wireless"
+      },
+      "surround_right_connection": {
+        "default": "mdi:speaker-wireless"
+      }
+    },
     "number": {
       "subwoofer_volume": {
         "default": "mdi:volume-vibrate"
