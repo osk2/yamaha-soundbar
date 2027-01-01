@@ -1,0 +1,128 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Yamaha Soundbar verbinden",
+        "description": "Gib den Hostnamen oder die IP-Adresse deiner Yamaha Soundbar ein.",
+        "data": {
+          "host": "Host",
+          "name": "Name"
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Yamaha Soundbar gefunden",
+        "description": "Möchtest du {name} zu Home Assistant hinzufügen?"
+      }
+    },
+    "error": {
+      "cannot_connect": "Unter dieser Adresse konnte keine Verbindung zu einer Yamaha Soundbar hergestellt werden.",
+      "no_unique_id": "Das Gerät hat keine eindeutige Kennung geliefert."
+    },
+    "abort": {
+      "already_configured": "Diese Yamaha Soundbar ist bereits eingerichtet.",
+      "no_unique_id": "Das gefundene Gerät hat keine eindeutige Kennung geliefert.",
+      "not_supported": "Das gefundene Gerät hat nicht wie eine unterstützte Yamaha Soundbar geantwortet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Yamaha Soundbar Einstellungen",
+        "description": "Quellen und Verhalten der Integration einstellen.",
+        "data": {
+          "announce_volume_increase": "Lautstärkeerhöhung bei Durchsagen",
+          "common_sources": "Allgemeine Quellen (pro Zeile ein Eintrag: Schlüssel: Name)",
+          "icecast_metadata": "Icecast-Metadaten",
+          "lastfm_api_key": "Last.fm-API-Schlüssel",
+          "led_off": "LED am Gerät ausschalten",
+          "multiroom_wifidirect": "Wi-Fi Direct für Multiroom verwenden",
+          "source_ignore": "Ignorierte Quellen (pro Zeile ein Schlüssel oder Name)",
+          "sources": "Namen der Quellen (pro Zeile ein Eintrag: Schlüssel: Name)",
+          "volume_step": "Lautstärkeschritt"
+        }
+      },
+      "a128": {
+        "title": "Yamaha Soundbar Einstellungen",
+        "data": {
+          "extra_entities": "Einfache Zusatz-Entities (An/Aus, Lautstärke, Quelle)"
+        },
+        "data_description": {
+          "extra_entities": "Der Media Player kann das alles schon. Die Zusatz-Entities sind nur für Dashboard-Listen und Automationen gedacht und teilen sich den Zustand mit dem Media Player."
+        }
+      }
+    },
+    "error": {
+      "invalid_sources": "Gib jede Quelle als Schlüssel: Name ein, mit einer Quelle pro Zeile."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "subwoofer_connection": {
+        "name": "Subwoofer verbunden"
+      },
+      "surround_left_connection": {
+        "name": "Surround links verbunden"
+      },
+      "surround_right_connection": {
+        "name": "Surround rechts verbunden"
+      }
+    },
+    "number": {
+      "subwoofer_volume": {
+        "name": "Subwoofer-Lautstärke"
+      },
+      "surround_left_volume": {
+        "name": "Surround links"
+      },
+      "surround_right_volume": {
+        "name": "Surround rechts"
+      },
+      "volume": {
+        "name": "Lautstärke"
+      }
+    },
+    "select": {
+      "a128_sound_program": {
+        "name": "Klangprogramm",
+        "state": {
+          "standard": "Standard",
+          "stereo": "Stereo",
+          "movie": "Film",
+          "game": "Spiel",
+          "all_mode": "All Mode"
+        }
+      },
+      "input_source": {
+        "name": "Eingangsquelle"
+      },
+      "sound_program": {
+        "name": "Klangprogramm"
+      },
+      "source": {
+        "name": "Quelle",
+        "state": {
+          "tv": "TV",
+          "hdmi": "HDMI",
+          "bluetooth": "Bluetooth"
+        }
+      }
+    },
+    "switch": {
+      "bass_extension": {
+        "name": "Bass Extension"
+      },
+      "clear_voice": {
+        "name": "Clear Voice"
+      },
+      "mute": {
+        "name": "Stummschaltung"
+      },
+      "power": {
+        "name": "An/Aus"
+      },
+      "surround": {
+        "name": "3D Surround"
+      }
+    }
+  }
+}
