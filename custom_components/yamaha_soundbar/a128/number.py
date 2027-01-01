@@ -1,15 +1,15 @@
-"""Lautstärke sowie Pegel für Subwoofer und die beiden Surround-Lautsprecher."""
+"""Volume and the levels of the subwoofer and both surround speakers."""
 from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import extra_entities_enabled
 from .coordinator import SrX40aConfigEntry, SrX40aCoordinator
 from .entity import SrX40aEntity
 
-# (Schlüssel, Methode im Client)
+# (key, client method)
 LEVELS = (
     ("subwoofer_volume", "set_subwoofer_volume"),
     ("surround_left_volume", "set_surround_left_volume"),
@@ -20,7 +20,7 @@ LEVELS = (
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: SrX40aConfigEntry,
-    async_add_entities: AddConfigEntryEntitiesCallback,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
     entities = [
@@ -32,7 +32,7 @@ async def async_setup_entry(
 
 
 class SrX40aNumber(SrX40aEntity, NumberEntity):
-    """Regler: Hauptlautstärke 0 bis 100, Pegel -10 bis 10."""
+    """Slider: main volume 0 to 100, levels -10 to 10."""
 
     _attr_native_step = 1
     _attr_mode = NumberMode.SLIDER

@@ -1,4 +1,8 @@
-"""Minimaler Client für die Yamaha SR-X40A (lp.asp über HTTPS mit Client-Zertifikat)."""
+"""Minimal client for the SR-X40A (lp.asp over HTTPS with a client certificate).
+
+Based on ha-yamaha-srx40a by @SpaceRichard (MIT License, see LICENSE in this folder):
+https://github.com/SpaceRichard/ha-yamaha-srx40a
+"""
 from __future__ import annotations
 
 import asyncio
@@ -18,7 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 SOUND_OBJ = "/qti/iotsys/soundSetting"
 ALLPLAY_OBJ = "/qti/iotsys/allplay"
 
-# UPnP (unverschlüsselt) für Lautstärke, Mute und Wiedergabestatus
+# UPnP (unencrypted) for volume, mute and playback state
 UPNP_PORT = 49152
 RENDERING = (
     "/upnp/control/rendercontrol1",
@@ -29,14 +33,14 @@ TRANSPORT = (
     "urn:schemas-upnp-org:service:AVTransport:1",
 )
 
-# Schlüssel im Zustand -> Name in der Antwort der Soundbar
+# Key in the state -> name in the reply of the soundbar
 SPEAKERS = {
     "surround_left": "surroundL",
     "surround_right": "surroundR",
     "subwoofer": "subwoofer",
 }
 
-# Option (HA) -> Wert im Set-Befehl der Soundbar
+# Option (HA) -> value in the set command
 PROGRAM_COMMANDS: dict[str, str] = {
     "standard": "STANDARD",
     "stereo": "STEREO",
@@ -46,7 +50,7 @@ PROGRAM_COMMANDS: dict[str, str] = {
 }
 PROGRAMS = list(PROGRAM_COMMANDS)
 
-# Quelle (soundPath): Option (HA) -> Wert im Set-Befehl der Soundbar
+# Source (soundPath): option (HA) -> value in the set command
 SOURCE_COMMANDS: dict[str, str] = {
     "tv": "TV",
     "hdmi": "HDMI",
@@ -54,7 +58,7 @@ SOURCE_COMMANDS: dict[str, str] = {
 }
 SOURCES = list(SOURCE_COMMANDS)
 
-# Wert in der Antwort der Soundbar (ohne Leerzeichen/Unterstrich, klein) -> Option
+# Value in the reply (lower case, no spaces or underscores) -> option
 _PROGRAM_BY_REPLY = {
     "standard": "standard",
     "stereo": "stereo",
@@ -65,23 +69,23 @@ _PROGRAM_BY_REPLY = {
 
 
 class SrX40aError(Exception):
-    """Basisfehler."""
+    """Base error."""
 
 
 class SrX40aConnectionError(SrX40aError):
-    """Soundbar nicht erreichbar."""
+    """The soundbar is not reachable."""
 
 
 class SrX40aResponseError(SrX40aError):
-    """Unerwartete Antwort der Soundbar."""
+    """Unexpected reply from the soundbar."""
 
 
 def create_ssl_context(cert_file: str) -> ssl.SSLContext:
-    """SSL-Kontext mit Client-Zertifikat bauen (blockierend, im Executor aufrufen)."""
+    """Build an SSL context with the client certificate (blocking)."""
 
     def _new() -> ssl.SSLContext:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        # Die Soundbar nutzt ein selbstsigniertes Zertifikat.
+        # The soundbar uses a self-signed certificate.
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         return ctx
@@ -90,7 +94,7 @@ def create_ssl_context(cert_file: str) -> ssl.SSLContext:
     try:
         ctx.load_cert_chain(cert_file)
     except ssl.SSLError:
-        # Altes Zertifikat: niedrigere Sicherheitsstufe erlauben und nochmal versuchen.
+        # Old certificate: allow a lower security level and try again.
         ctx = _new()
         ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
         ctx.load_cert_chain(cert_file)
@@ -98,19 +102,19 @@ def create_ssl_context(cert_file: str) -> ssl.SSLContext:
 
 
 def normalize_program(value: Any) -> str | None:
-    """Klangprogramm aus der Antwort in eine Option übersetzen."""
+    """Translate the reported sound program to an option."""
     key = str(value).replace(" ", "").replace("_", "").lower()
     return _PROGRAM_BY_REPLY.get(key)
 
 
 def normalize_source(value: Any) -> str | None:
-    """Quelle aus der Antwort in eine Option übersetzen."""
+    """Translate the reported source to an option."""
     key = str(value).strip().lower()
     return key if key in SOURCE_COMMANDS else None
 
 
 def parse_metadata(didl: str | None) -> dict[str, str | None]:
-    """Titel, Interpret und Album aus den DIDL-Metadaten lesen (soweit vorhanden)."""
+    """Read title, artist and album from the DIDL metadata, if present."""
     result: dict[str, str | None] = {
         "media_title": None,
         "media_artist": None,
@@ -137,7 +141,7 @@ def parse_metadata(didl: str | None) -> dict[str, str | None]:
 
 
 def _speaker(info: Any) -> dict[str, Any]:
-    """Infos zu einem Funk-Lautsprecher vereinheitlichen."""
+    """Normalize the information about a wireless speaker."""
     info = info if isinstance(info, dict) else {}
     return {
         "connected": bool(info.get("connected")),
@@ -150,7 +154,7 @@ def _speaker(info: Any) -> dict[str, Any]:
 
 
 class SrX40aClient:
-    """Client für eine Soundbar."""
+    """Client for one soundbar."""
 
     def __init__(self, host: str, ssl_context: ssl.SSLContext) -> None:
         self._host = host
@@ -160,27 +164,27 @@ class SrX40aClient:
     def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(
-                # Die Yamaha-App öffnet pro Befehl eine neue Verbindung, wir auch.
+                # The Yamaha app opens a new connection per command, so do we.
                 connector=aiohttp.TCPConnector(ssl=self._ssl, force_close=True),
                 timeout=aiohttp.ClientTimeout(total=10),
             )
         return self._session
 
     async def close(self) -> None:
-        """Verbindung schließen."""
+        """Close the connection."""
         if self._session is not None and not self._session.closed:
             await self._session.close()
         self._session = None
 
     @staticmethod
     def build_url(host: str, params: dict[str, str]) -> str:
-        """URL so bauen wie die Yamaha-App (Leerzeichen als %20, ':' ',' '/' unverändert)."""
+        """Build the URL like the Yamaha app (space as %20, ':' ',' '/' unchanged)."""
         query = "&".join(f"{k}={quote(v, safe=':,/')}" for k, v in params.items())
         return f"https://{host}/lp.asp?{query}"
 
     @staticmethod
     def build_payload(key: str, value: Any) -> str:
-        """Payload im Format der Yamaha-App."""
+        """Build the payload in the format of the Yamaha app."""
         return "{\n  " + json.dumps(key) + " : " + json.dumps(str(value)) + "\n}"
 
     async def _request(self, params: dict[str, str]) -> dict[str, Any]:
@@ -196,9 +200,9 @@ class SrX40aClient:
         try:
             data = json.loads(text)
         except ValueError as err:
-            raise SrX40aResponseError("Antwort ist kein JSON") from err
+            raise SrX40aResponseError("The reply is not JSON") from err
         if not isinstance(data, dict):
-            raise SrX40aResponseError("Antwort ist kein JSON-Objekt")
+            raise SrX40aResponseError("The reply is not a JSON object")
         return data
 
     async def _adk(self, obj: str, method: str, payload: str = "{}") -> dict[str, Any]:
@@ -215,10 +219,10 @@ class SrX40aClient:
     async def _set(self, obj: str, method: str, key: str, value: Any) -> None:
         data = await self._adk(obj, method, self.build_payload(key, value))
         if data.get("status") != "ok":
-            raise SrX40aResponseError(f"{method} wurde nicht bestätigt")
+            raise SrX40aResponseError(f"{method} was not confirmed")
 
     async def get_info(self) -> dict[str, Any]:
-        """Geräteinfos (Name, UUID, Firmware)."""
+        """Read the device information (name, UUID, firmware)."""
         return await self._request(
             {
                 "dst": "linkplay.system",
@@ -229,17 +233,17 @@ class SrX40aClient:
         )
 
     async def get_state(self) -> dict[str, Any]:
-        """Alle Einstellungen lesen und vereinheitlichen."""
+        """Read and normalize all settings."""
         sound = (await self._adk(SOUND_OBJ, "getSoundSetting")).get("soundSetting")
         allplay = (await self._adk(ALLPLAY_OBJ, "getAllplaySetting")).get(
             "allplaySetting"
         )
         if not isinstance(sound, dict) or not isinstance(allplay, dict):
-            raise SrX40aResponseError("Unerwartete Antwort")
+            raise SrX40aResponseError("Unexpected reply")
         try:
             surround = allplay["surroundInfo"]
             state: dict[str, Any] = {
-                # "powerSaving" ist bei dieser Soundbar der Ein-Schalter: true = an
+                # "powerSaving" is the power switch on this soundbar: true = on
                 "power": bool(sound["powerSaving"]),
                 "source": normalize_source(sound["soundPath"]),
                 "sound_program": normalize_program(sound["soundProgram"]),
@@ -254,12 +258,12 @@ class SrX40aClient:
                 },
             }
         except (KeyError, TypeError, ValueError) as err:
-            raise SrX40aResponseError(f"Unerwartete Antwort: {err!r}") from err
+            raise SrX40aResponseError(f"Unexpected reply: {err!r}") from err
         state.update(await self.get_playback())
         return state
 
     async def get_playback(self) -> dict[str, Any]:
-        """Lautstärke, Mute und Wiedergabe per UPnP. Fehler hier lassen den Rest intakt."""
+        """Read volume, mute and playback over UPnP. Errors here keep the rest intact."""
         playback: dict[str, Any] = {
             "volume": None,
             "muted": None,
@@ -278,7 +282,7 @@ class SrX40aClient:
             playback["volume"] = int(volume["CurrentVolume"])
             playback["muted"] = mute["CurrentMute"].strip().lower() in ("1", "true")
         except (SrX40aError, KeyError, ValueError) as err:
-            _LOGGER.debug("Lautstärke nicht lesbar: %r", err)
+            _LOGGER.debug("Could not read the volume: %r", err)
         try:
             info = await self._soap(TRANSPORT, "GetTransportInfo", {"InstanceID": "0"})
             playback["transport_state"] = info.get("CurrentTransportState")
@@ -287,13 +291,13 @@ class SrX40aClient:
             )
             playback.update(parse_metadata(position.get("TrackMetaData")))
         except SrX40aError as err:
-            _LOGGER.debug("Wiedergabestatus nicht lesbar: %r", err)
+            _LOGGER.debug("Could not read the playback state: %r", err)
         return playback
 
     async def _soap(
         self, service: tuple[str, str], action: str, args: dict[str, str]
     ) -> dict[str, str]:
-        """UPnP-Aufruf, gibt die Ausgabewerte der Antwort zurück."""
+        """Call a UPnP action and return its output values."""
         control, service_type = service
         arguments = "".join(f"<{k}>{escape(v)}</{k}>" for k, v in args.items())
         body = (
@@ -321,14 +325,14 @@ class SrX40aClient:
         try:
             root = ET.fromstring(text)
         except ET.ParseError as err:
-            raise SrX40aResponseError(f"UPnP {action}: ungültiges XML") from err
+            raise SrX40aResponseError(f"UPnP {action}: invalid XML") from err
         for el in root.iter():
             if el.tag.split("}")[-1] == f"{action}Response":
                 return {c.tag.split("}")[-1]: (c.text or "") for c in el}
-        raise SrX40aResponseError(f"UPnP {action}: keine Antwort im XML")
+        raise SrX40aResponseError(f"UPnP {action}: no response in the XML")
 
     async def set_volume(self, level: int) -> None:
-        """Hauptlautstärke 0 bis 100."""
+        """Set the main volume, 0 to 100."""
         await self._soap(
             RENDERING,
             "SetVolume",

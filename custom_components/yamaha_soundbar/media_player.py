@@ -74,6 +74,8 @@ from homeassistant.const import (
 )
 
 from . import DOMAIN, ATTR_MASTER, get_players
+from .a128 import media_player as a128_media_player
+from .a128.const import is_a128
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -309,7 +311,7 @@ class YamahaDeviceConnectionError(Exception):
     """Raised when a host does not return a valid Yamaha status response."""
 
 
-class YamahaUnsupportedModelError(YamahaDeviceConnectionError):
+class YamahaA128ModelError(YamahaDeviceConnectionError):
     """Raised for Linkplay A128 soundbars, which use a different API."""
 
 
@@ -362,7 +364,7 @@ async def async_get_device_info(hass, host):
                 if status == HTTPStatus.OK:
                     data = await response.json(content_type=None)
         if status == HTTPStatus.NOT_FOUND and await _async_uses_a128_api(websession, ssl_ctx, host):
-            raise YamahaUnsupportedModelError("Linkplay A128 soundbars are not supported")
+            raise YamahaA128ModelError("The soundbar uses the Linkplay A128 API")
         if status != HTTPStatus.OK:
             raise YamahaDeviceConnectionError("Unexpected status code: {0}".format(status))
     except YamahaDeviceConnectionError:
@@ -377,6 +379,9 @@ async def async_get_device_info(hass, host):
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """Set up a Yamaha soundbar from a config entry."""
+    if is_a128(config_entry):
+        await a128_media_player.async_setup_entry(hass, config_entry, async_add_entities)
+        return
     data = dict(config_entry.data)
     data.update(config_entry.options)
     host = config_entry.data[CONF_HOST]

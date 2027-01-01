@@ -1,4 +1,4 @@
-"""Hauptgerät: An/Aus, Lautstärke, Quelle und Wiedergabeinfo."""
+"""Media player: power, volume, source and playback information."""
 from __future__ import annotations
 
 from homeassistant.components.media_player import (
@@ -8,7 +8,7 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import SOURCE_COMMANDS
 from .const import POWER_REFRESH_DELAY
@@ -20,22 +20,22 @@ _STATES = {
     "PAUSED_PLAYBACK": MediaPlayerState.PAUSED,
     "PAUSED_RECORDING": MediaPlayerState.PAUSED,
 }
-# Anzeigename -> Option
+# Label -> option
 _SOURCE_BY_LABEL = {label: key for key, label in SOURCE_COMMANDS.items()}
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: SrX40aConfigEntry,
-    async_add_entities: AddConfigEntryEntitiesCallback,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
     async_add_entities([SrX40aMediaPlayer(entry.runtime_data)])
 
 
 class SrX40aMediaPlayer(SrX40aEntity, MediaPlayerEntity):
-    """Die Soundbar als Lautsprecher."""
+    """The soundbar as a speaker."""
 
-    _attr_name = None  # Hauptentity trägt den Gerätenamen
+    _attr_name = None  # The main entity uses the device name
     _attr_device_class = MediaPlayerDeviceClass.SPEAKER
     _attr_supported_features = (
         MediaPlayerEntityFeature.TURN_ON

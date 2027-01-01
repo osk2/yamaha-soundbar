@@ -1,4 +1,4 @@
-"""Koordinator: liest den Zustand und wendet Befehle an."""
+"""Coordinator: reads the state and applies commands."""
 from __future__ import annotations
 
 import logging
@@ -21,9 +21,11 @@ type SrX40aConfigEntry = ConfigEntry[SrX40aCoordinator]
 
 
 class SrX40aCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Holt regelmäßig alle Einstellungen der Soundbar."""
+    """Poll all settings of the soundbar."""
 
     config_entry: SrX40aConfigEntry
+    # The actions of this integration only support A118 players.
+    player = None
 
     def __init__(
         self,
@@ -47,7 +49,7 @@ class SrX40aCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             return await self.client.get_state()
         except SrX40aError as err:
-            raise UpdateFailed(f"Soundbar nicht lesbar: {err}") from err
+            raise UpdateFailed(f"Could not read the soundbar: {err}") from err
 
     async def async_apply(
         self,
@@ -56,11 +58,11 @@ class SrX40aCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         command: Awaitable[None],
         refresh_delay: float = REFRESH_DELAY,
     ) -> None:
-        """Befehl senden, Wert sofort anzeigen und kurz danach neu lesen."""
+        """Send a command, show the value at once and read it again shortly after."""
         try:
             await command
         except SrX40aError as err:
-            raise HomeAssistantError(f"Befehl fehlgeschlagen: {err}") from err
+            raise HomeAssistantError(f"Command failed: {err}") from err
         self.async_set_updated_data({**(self.data or {}), key: value})
         self.async_cancel_refresh()
         self._cancel_refresh = async_call_later(
@@ -73,7 +75,7 @@ class SrX40aCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def async_cancel_refresh(self) -> None:
-        """Geplantes Nachlesen abbrechen."""
+        """Cancel the scheduled read."""
         if self._cancel_refresh is not None:
             self._cancel_refresh()
             self._cancel_refresh = None

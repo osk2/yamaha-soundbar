@@ -1,4 +1,4 @@
-"""Infos zu Subwoofer und Surround-Lautsprechern."""
+"""Information about the subwoofer and surround speakers."""
 from __future__ import annotations
 
 from typing import Any
@@ -9,7 +9,7 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import SPEAKERS
 from .coordinator import SrX40aConfigEntry, SrX40aCoordinator
@@ -19,13 +19,13 @@ from .entity import SrX40aEntity
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: SrX40aConfigEntry,
-    async_add_entities: AddConfigEntryEntitiesCallback,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
     async_add_entities(SpeakerConnection(entry.runtime_data, key) for key in SPEAKERS)
 
 
 class SpeakerConnection(SrX40aEntity, BinarySensorEntity):
-    """Ist der Funk-Lautsprecher verbunden? Details stehen in den Attributen."""
+    """Whether a wireless speaker is connected, with details as attributes."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC

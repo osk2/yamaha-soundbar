@@ -1,13 +1,16 @@
-"""Konstanten für die Yamaha SR-X40A."""
+"""Constants for Linkplay A128 soundbars such as the SR-X40A.
+
+Based on ha-yamaha-srx40a by @SpaceRichard (MIT License, see LICENSE in this folder):
+https://github.com/SpaceRichard/ha-yamaha-srx40a
+"""
 from __future__ import annotations
 
 from datetime import timedelta
 from pathlib import Path
 
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
 
-DOMAIN = "yamaha_srx40a"
+DOMAIN = "yamaha_soundbar"
 PLATFORMS = [
     Platform.MEDIA_PLAYER,
     Platform.SWITCH,
@@ -16,43 +19,28 @@ PLATFORMS = [
     Platform.BINARY_SENSOR,
 ]
 
+# Stored in the config entry. Entries without it use the A118 code.
+CONF_BACKEND = "backend"
+BACKEND_A128 = "a128"
+
 SCAN_INTERVAL = timedelta(seconds=15)
-# Nach einem Befehl meldet die Soundbar noch den alten Zustand zurück,
-# deshalb wird erst nach kurzer Pause neu gelesen.
+# The soundbar still reports the old state right after a command,
+# so wait a moment before reading it again.
 REFRESH_DELAY = 2.0
-# Beim Einschalten brauchen die Funk-Lautsprecher ein paar Sekunden.
+# The wireless speakers need a few seconds after power on.
 POWER_REFRESH_DELAY = 5.0
 
-# Das Client-Zertifikat wird entweder im Home-Assistant-Konfigurationsordner
-# (übersteht Updates) oder direkt im Integrationsordner gesucht.
-CERT_FILENAME = "client.pem"
-USER_CERT_FILENAME = "yamaha_srx40a_client.pem"
+CERT_FILE = str(Path(__file__).parent.parent / "client.pem")
 
-
-def find_certificate(hass: HomeAssistant) -> str | None:
-    """Pfad des Client-Zertifikats finden (blockierend, im Executor aufrufen)."""
-    for path in (
-        Path(hass.config.path(USER_CERT_FILENAME)),
-        Path(__file__).parent / CERT_FILENAME,
-    ):
-        if path.is_file():
-            return str(path)
-    return None
-
-# Option: einfache Zusatz-Entities (An/Aus, Lautstärke, Quelle) zusätzlich zum Media Player
+# Option: simple extra entities (power, volume, source) next to the media player
 CONF_EXTRA_ENTITIES = "extra_entities"
 
-# Optional: Zertifikat bei der Einrichtung laden, falls es nicht selbst abgelegt wurde.
-# Es wird nicht mitgeliefert. Die Adressen werden der Reihe nach probiert.
-CERT_REPO_URL = "https://github.com/osk2/yamaha-soundbar"
-CERT_DOWNLOAD_URLS = (
-    "https://raw.githubusercontent.com/osk2/yamaha-soundbar/master/"
-    "custom_components/yamaha_soundbar/client.pem",
-    "https://raw.githubusercontent.com/jdz99999/yamaha-soundbar/master/"
-    "custom_components/yamaha_soundbar/client.pem",
-)
+
+def is_a128(entry) -> bool:
+    """Return whether the config entry belongs to an A128 soundbar."""
+    return entry.data.get(CONF_BACKEND) == BACKEND_A128
 
 
 def extra_entities_enabled(entry) -> bool:
-    """Sollen die einfachen Zusatz-Entities angelegt werden?"""
+    """Return whether the simple extra entities are wanted."""
     return bool(entry.options.get(CONF_EXTRA_ENTITIES, False))

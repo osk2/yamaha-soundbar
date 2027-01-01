@@ -1,4 +1,4 @@
-"""Diagnose-Daten für Fehlermeldungen (Adressen, Kennungen und Titel werden geschwärzt)."""
+"""Diagnostics for A128 soundbars."""
 from __future__ import annotations
 
 from typing import Any
@@ -8,35 +8,29 @@ from homeassistant.core import HomeAssistant
 
 from .coordinator import SrX40aConfigEntry
 
-TO_REDACT = {
-    "host",
-    "uuid",
-    "mac",
-    "session_uuid",
-    "wlan_mac",
-    "eth_mac",
-    "wlan_ip",
-    "eth_ip",
-    "hostAddress",
-    "sid",
-    "name",
-    "name_with_mac",
-    "deviceName",
-    "essid",
-    "media_title",
-    "media_artist",
-    "media_album",
-}
+TO_REDACT = {"host", "uuid", "name", "media_title", "media_artist", "media_album"}
 
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: SrX40aConfigEntry
 ) -> dict[str, Any]:
-    """Diagnose für einen Eintrag."""
-    coordinator = entry.runtime_data
+    """Return diagnostics for a config entry."""
+    # The entry has no coordinator while it is not loaded.
+    coordinator = getattr(entry, "runtime_data", None)
+    device = state = None
+    if coordinator is not None:
+        # The device also reports addresses and network names, so only the
+        # names of its fields are listed.
+        device = {
+            "fw_version": coordinator.info.get("fw_version"),
+            "fields": sorted(coordinator.info),
+        }
+        state = async_redact_data(coordinator.data, TO_REDACT)
     return {
-        "entry": async_redact_data(dict(entry.data), TO_REDACT),
-        "options": dict(entry.options),
-        "device_info": async_redact_data(coordinator.info, TO_REDACT),
-        "state": async_redact_data(coordinator.data, TO_REDACT),
+        "entry": {
+            "data": async_redact_data(dict(entry.data), TO_REDACT),
+            "options": dict(entry.options),
+        },
+        "device": device,
+        "state": state,
     }

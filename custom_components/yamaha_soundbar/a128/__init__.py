@@ -1,45 +1,51 @@
-"""Yamaha SR-X40A (lokale Steuerung über das Netzwerkmodul der Soundbar)."""
+"""Support for Linkplay A128 soundbars such as the SR-X40A.
+
+Based on ha-yamaha-srx40a by @SpaceRichard (MIT License, see LICENSE in this folder):
+https://github.com/SpaceRichard/ha-yamaha-srx40a
+"""
 from __future__ import annotations
 
-import ssl
+from typing import Any
 
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
-
-from .api import SrX40aClient, SrX40aError, create_ssl_context
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 
-from .const import (
-    CERT_FILENAME,
-    DOMAIN,
-    PLATFORMS,
-    USER_CERT_FILENAME,
-    extra_entities_enabled,
-    find_certificate,
-)
+from .api import SrX40aClient, SrX40aError, create_ssl_context
+from .const import CERT_FILE, DOMAIN, PLATFORMS, extra_entities_enabled
 from .coordinator import SrX40aConfigEntry, SrX40aCoordinator
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SrX40aConfigEntry) -> bool:
-    """Eintrag einrichten."""
-    cert = await hass.async_add_executor_job(find_certificate, hass)
-    if cert is None:
-        raise ConfigEntryError(
-            f"Client-Zertifikat fehlt: bitte {USER_CERT_FILENAME} in den "
-            f"Konfigurationsordner oder {CERT_FILENAME} in den Integrationsordner legen"
-        )
-    try:
-        ssl_context = await hass.async_add_executor_job(create_ssl_context, cert)
-    except (ssl.SSLError, OSError) as err:
-        raise ConfigEntryError(f"Client-Zertifikat nicht lesbar: {err}") from err
+async def _async_create_client(hass: HomeAssistant, host: str) -> SrX40aClient:
+    """Create a client that uses the bundled certificate."""
+    ssl_context = await hass.async_add_executor_job(create_ssl_context, CERT_FILE)
+    return SrX40aClient(host, ssl_context)
 
-    client = SrX40aClient(entry.data[CONF_HOST], ssl_context)
+
+async def async_get_device_info(hass: HomeAssistant, host: str) -> dict[str, Any]:
+    """Return the identity under the names that the A118 status API uses.
+
+    Reading the sound settings as well proves that this is a Yamaha soundbar
+    and not another product with the same Linkplay module.
+    """
+    client = await _async_create_client(hass, host)
+    try:
+        info = await client.get_info()
+        await client.get_state()
+    finally:
+        await client.close()
+    return {"uuid": info.get("uuid") or info.get("mac"), "DeviceName": info.get("name")}
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: SrX40aConfigEntry) -> bool:
+    """Set up an A128 soundbar."""
+    client = await _async_create_client(hass, entry.data[CONF_HOST])
     entry.async_on_unload(client.close)
     try:
         info = await client.get_info()
     except SrX40aError as err:
-        raise ConfigEntryNotReady(f"Soundbar nicht erreichbar: {err}") from err
+        raise ConfigEntryNotReady(f"Soundbar not reachable: {err}") from err
 
     coordinator = SrX40aCoordinator(hass, entry, client, info)
     entry.async_on_unload(coordinator.async_cancel_refresh)
@@ -55,7 +61,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SrX40aConfigEntry) -> bo
 
 
 def _remove_extra_entities(hass: HomeAssistant, entry: SrX40aConfigEntry) -> None:
-    """Zusatz-Entities aus früheren Versionen entfernen, wenn sie nicht gewünscht sind."""
+    """Remove the extra entities once the option is turned off."""
     registry = er.async_get(hass)
     for platform, key in (("switch", "power"), ("number", "volume"), ("select", "source")):
         entity_id = registry.async_get_entity_id(
@@ -66,10 +72,10 @@ def _remove_extra_entities(hass: HomeAssistant, entry: SrX40aConfigEntry) -> Non
 
 
 async def _async_reload(hass: HomeAssistant, entry: SrX40aConfigEntry) -> None:
-    """Optionen geändert: Eintrag neu laden."""
+    """Reload the entry after its options change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SrX40aConfigEntry) -> bool:
-    """Eintrag entladen."""
+    """Unload an A128 soundbar."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

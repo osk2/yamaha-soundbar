@@ -1,4 +1,4 @@
-"""Gemeinsame Basis für alle Entities."""
+"""Shared base for all A128 entities."""
 from __future__ import annotations
 
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -9,7 +9,7 @@ from .coordinator import SrX40aCoordinator
 
 
 class SrX40aEntity(CoordinatorEntity[SrX40aCoordinator]):
-    """Entity der Soundbar, Name kommt aus den Übersetzungen."""
+    """Entity of the soundbar, named by the translations."""
 
     _attr_has_entity_name = True
 
@@ -22,7 +22,7 @@ class SrX40aEntity(CoordinatorEntity[SrX40aCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.unique_id)},
             manufacturer="Yamaha",
-            model="SR-X40A",
+            model="Linkplay A128 soundbar",
             name=entry.title,
             sw_version=coordinator.info.get("fw_version"),
         )

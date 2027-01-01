@@ -1,12 +1,17 @@
 """Subwoofer volume control for Yamaha soundbars."""
 from homeassistant.components.number import NumberEntity
 
+from .a128 import number as a128_number
+from .a128.const import is_a128
 from .entity import YamahaSoundControl
 from .media_player import _as_int_or_raw
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the subwoofer volume."""
+    if is_a128(entry):
+        await a128_number.async_setup_entry(hass, entry, async_add_entities)
+        return
     player = entry.runtime_data.player
     if player is not None:
         async_add_entities([YamahaSubwooferVolume(player)])

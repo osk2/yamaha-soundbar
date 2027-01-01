@@ -2,7 +2,9 @@
 
 # Yamaha Soundbar
 
-Control Yamaha soundbars that use the Linkplay A118 module from Home Assistant, over your local network.
+Control Yamaha soundbars that use a Linkplay A118 or A128 module from Home Assistant, over your local network.
+
+> **This is the 4.0 beta branch.** It adds the SR-X40A, using code by [@SpaceRichard](https://github.com/SpaceRichard) from [ha-yamaha-srx40a](https://github.com/SpaceRichard/ha-yamaha-srx40a). It has not been tried on a physical soundbar in this integration yet. See [#78](https://github.com/osk2/yamaha-soundbar/issues/78).
 
 ## Supported models
 
@@ -10,10 +12,9 @@ Control Yamaha soundbars that use the Linkplay A118 module from Home Assistant, 
 | --- | --- |
 | YAS-109, YAS-209 | Tested |
 | ATS-1090, ATS-2090 | Used by contributors and users |
-| SR-X40A, SR-X50A, ATS-X500 | Not supported: they use a different Linkplay API |
+| SR-X40A | Beta: works in ha-yamaha-srx40a, not yet tested in this integration |
+| SR-X50A, ATS-X500 | Untested: they appear to use the same API as the SR-X40A |
 | MusicCast models such as the YAS-706 | Not supported: use the built-in [Yamaha MusicCast integration](https://www.home-assistant.io/integrations/yamaha_musiccast/) |
-
-For the SR-X40A, see [ha-yamaha-srx40a](https://github.com/SpaceRichard/ha-yamaha-srx40a). That project has not verified the SR-X50A or ATS-X500.
 
 ## Installation
 
@@ -32,6 +33,22 @@ A fixed IP address (DHCP reservation) for the soundbar is recommended.
 Existing `media_player: - platform: yamaha_soundbar` entries in `configuration.yaml` are imported automatically, including their settings. Once the soundbar appears under Devices & services, remove the YAML block.
 
 From version 3.1.9 or earlier, first remove `custom_components/linkplay` and change the platform in `configuration.yaml` from `linkplay` to `yamaha_soundbar`.
+
+## SR-X40A (beta)
+
+Setup recognizes the soundbar and chooses the right API. If you use ha-yamaha-srx40a, disable its entry while you test, so that only one integration polls the soundbar. Nothing is migrated: this integration creates its own device and entities.
+
+| Entity | Controls |
+| --- | --- |
+| Media player | Power, volume, mute, source (TV, HDMI, Bluetooth) and playback information |
+| Switches | Clear voice, bass extension |
+| Numbers | Subwoofer, surround left and surround right (-10 to 10) |
+| Select | Sound program (Standard, Stereo, Movie, Game, All Mode) |
+| Binary sensors | Whether the subwoofer and each surround speaker are connected |
+
+Select **Configure** to add a separate power switch, volume slider and source select. The state is read every 15 seconds and shortly after each command. To change the IP address, add the soundbar again with the new address, and the existing entry is updated.
+
+The options, entities and `yamaha_soundbar` actions described below are for the other supported models. The actions have no effect on an SR-X40A.
 
 ## Options
 
@@ -111,6 +128,8 @@ CFLAGS="-Wno-error=incompatible-function-pointer-types" python -m pip install -r
 ## Credits
 
 This integration is based on [home-assistant-custom-components-linkplay](https://github.com/nagyrobi/home-assistant-custom-components-linkplay) by nagyrobi, Limych and nicjo814.
+
+SR-X40A support is the work of [@SpaceRichard](https://github.com/SpaceRichard), who worked out the soundbar's API and wrote [ha-yamaha-srx40a](https://github.com/SpaceRichard/ha-yamaha-srx40a). The code in `custom_components/yamaha_soundbar/a128` comes from that project (version 0.6.1) under its MIT license. Thank you!
 
 ## License
 

@@ -1,9 +1,9 @@
-"""Quelle und Klangprogramm."""
+"""Source and sound program."""
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import PROGRAMS, SOURCES
 from .const import extra_entities_enabled
@@ -14,7 +14,7 @@ from .entity import SrX40aEntity
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: SrX40aConfigEntry,
-    async_add_entities: AddConfigEntryEntitiesCallback,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
     entities: list[SelectEntity] = [SoundProgramSelect(coordinator)]
@@ -24,7 +24,7 @@ async def async_setup_entry(
 
 
 class SourceSelect(SrX40aEntity, SelectEntity):
-    """Quelle: TV, HDMI oder Bluetooth."""
+    """Source: TV, HDMI or Bluetooth."""
 
     _attr_options = SOURCES
 
@@ -42,12 +42,14 @@ class SourceSelect(SrX40aEntity, SelectEntity):
 
 
 class SoundProgramSelect(SrX40aEntity, SelectEntity):
-    """Klangprogramm der Soundbar."""
+    """Sound program."""
 
     _attr_options = PROGRAMS
 
     def __init__(self, coordinator: SrX40aCoordinator) -> None:
         super().__init__(coordinator, "sound_program")
+        # The A118 select has the same key but other options.
+        self._attr_translation_key = "a128_sound_program"
 
     @property
     def current_option(self) -> str | None:
