@@ -36,7 +36,7 @@ From version 3.1.9 or earlier, first remove `custom_components/linkplay` and cha
 
 ## SR-X40A (beta)
 
-To install the beta, open **Yamaha Soundbar** in HACS and select **Download** (or **Redownload** from the three-dot menu). Under **Need a different version?**, choose `4.0.0b0`, then restart Home Assistant. If the version is missing, select **Update information** from the three-dot menu first.
+To install the beta, open **Yamaha Soundbar** in HACS and select **Download** (or **Redownload** from the three-dot menu). Under **Need a different version?**, choose `4.0.0b1`, then restart Home Assistant. If the version is missing, select **Update information** from the three-dot menu first.
 
 Setup recognizes the soundbar and chooses the right API. If you use ha-yamaha-srx40a, disable its entry while you test, so that only one integration polls the soundbar. Nothing is migrated: this integration creates its own device and entities.
 
