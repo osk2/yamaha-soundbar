@@ -1,5 +1,5 @@
 """
-Support for Yamaha Linkplay A118 based devices
+Support for Yamaha soundbars with a Linkplay A118 or A128 module
 
 For more details about this platform, please refer to the documentation at
 https://github.com/osk2/yamaha_soundbar
@@ -11,6 +11,8 @@ from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
+from . import a128
+from .a128.const import is_a128
 from .coordinator import YamahaCoordinator
 
 DOMAIN = 'yamaha_soundbar'
@@ -214,6 +216,8 @@ async def async_setup(hass, config):
 
 async def async_setup_entry(hass, entry):
     """Set up a configured Yamaha soundbar."""
+    if is_a128(entry):
+        return await a128.async_setup_entry(hass, entry)
     entry.runtime_data = YamahaCoordinator(hass, entry)
     # The controls follow the media player, so it has to exist first.
     await hass.config_entries.async_forward_entry_setups(entry, ['media_player'])
@@ -228,6 +232,8 @@ async def async_setup_entry(hass, entry):
 
 async def async_unload_entry(hass, entry):
     """Unload a configured Yamaha soundbar."""
+    if is_a128(entry):
+        return await a128.async_unload_entry(hass, entry)
     return await hass.config_entries.async_unload_platforms(
         entry, ['media_player', *CONTROL_PLATFORMS]
     )

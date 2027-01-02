@@ -1,6 +1,8 @@
 """Input source and sound program selection for Yamaha soundbars."""
 from homeassistant.components.select import SelectEntity
 
+from .a128 import select as a128_select
+from .a128.const import is_a128
 from .entity import YamahaControl, YamahaSoundControl
 
 SOUND_PROGRAMS = ['music', 'sports', 'tv program', 'game', 'movie', 'stereo']
@@ -8,6 +10,9 @@ SOUND_PROGRAMS = ['music', 'sports', 'tv program', 'game', 'movie', 'stereo']
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the selects."""
+    if is_a128(entry):
+        await a128_select.async_setup_entry(hass, entry, async_add_entities)
+        return
     player = entry.runtime_data.player
     if player is not None:
         async_add_entities([YamahaInputSource(player), YamahaSoundProgram(player)])

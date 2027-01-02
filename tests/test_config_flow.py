@@ -11,8 +11,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.yamaha_soundbar import DOMAIN, media_player
 from custom_components.yamaha_soundbar.config_flow import YamahaSoundbarOptionsFlow
 from custom_components.yamaha_soundbar.media_player import (
+    YamahaA128ModelError,
     YamahaDeviceConnectionError,
-    YamahaUnsupportedModelError,
 )
 
 HOST = "192.0.2.1"
@@ -53,16 +53,6 @@ async def test_user_setup_creates_entry(hass):
     assert result["title"] == "Test bar"
 
 
-async def test_user_setup_explains_unsupported_model(hass):
-    """Point A128 owners to the other integration."""
-    result = await start(
-        hass, "user", {"host": HOST}, side_effect=YamahaUnsupportedModelError
-    )
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "unsupported_model"
-    assert "ha-yamaha-srx40a" in result["description_placeholders"]["url"]
-
-
 async def test_user_setup_connection_error(hass):
     """Let the user correct the address."""
     result = await start(
@@ -87,12 +77,11 @@ async def test_discovery_confirms_then_creates_entry(hass, source, data):
     "device",
     [
         {"return_value": {"uuid": "abc", "project": "WiiM_Pro"}},
-        {"side_effect": YamahaUnsupportedModelError},
         {"side_effect": YamahaDeviceConnectionError},
     ],
 )
 async def test_discovery_ignores_other_devices(hass, source, data, device):
-    """Do not offer other LinkPlay speakers or unsupported models."""
+    """Do not offer other LinkPlay speakers or unreachable devices."""
     result = await start(hass, source, data, **device)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "not_supported"
@@ -122,7 +111,7 @@ class Reply:
 
 @pytest.mark.parametrize(
     ("a128_status", "error"),
-    [(200, YamahaUnsupportedModelError), (404, YamahaDeviceConnectionError)],
+    [(200, YamahaA128ModelError), (404, YamahaDeviceConnectionError)],
 )
 async def test_a128_detection(hass, a128_status, error):
     """Tell an A128 soundbar apart from an unrelated web server."""

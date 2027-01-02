@@ -15,7 +15,10 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from . import DOMAIN
+from . import DOMAIN, a128
+from .a128.api import SrX40aError
+from .a128.const import BACKEND_A128, CONF_BACKEND, is_a128
+from .a128.options_flow import SrX40aOptionsFlow
 from .media_player import (
     CONF_ANNOUNCE_VOLUME_INCREASE,
     CONF_COMMONSOURCES,
@@ -33,14 +36,13 @@ from .media_player import (
     DEFAULT_MULTIROOM_WIFIDIRECT,
     DEFAULT_VOLUME_STEP,
     SOURCES,
+    YamahaA128ModelError,
     YamahaDeviceConnectionError,
-    YamahaUnsupportedModelError,
     async_get_device_info,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-A128_INTEGRATION_URL = 'https://github.com/SpaceRichard/ha-yamaha-srx40a'
 ICECAST_METADATA_OPTIONS = ['Off', 'StationName', 'StationNameSongTitle']
 OPTION_KEYS = (
     CONF_ANNOUNCE_VOLUME_INCREASE,
@@ -114,12 +116,28 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
         self._host = None
         self._name = None
         self._uuid = None
+        self._backend_data = {}
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
         """Return the options flow."""
+        if is_a128(config_entry):
+            return SrX40aOptionsFlow(config_entry)
         return YamahaSoundbarOptionsFlow(config_entry)
+
+    async def _async_identify(self, host):
+        """Return the device identity and remember which backend it needs."""
+        self._backend_data = {}
+        try:
+            return await async_get_device_info(self.hass, host)
+        except YamahaA128ModelError:
+            try:
+                device_info = await a128.async_get_device_info(self.hass, host)
+            except SrX40aError as error:
+                raise YamahaDeviceConnectionError(str(error)) from error
+        self._backend_data = {CONF_BACKEND: BACKEND_A128}
+        return device_info
 
     async def async_step_user(self, user_input=None):
         """Handle manual setup."""
@@ -130,12 +148,7 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
             if abort_result is not None:
                 return abort_result
             try:
-                device_info = await async_get_device_info(self.hass, host)
-            except YamahaUnsupportedModelError:
-                return self.async_abort(
-                    reason='unsupported_model',
-                    description_placeholders={'url': A128_INTEGRATION_URL},
-                )
+                device_info = await self._async_identify(host)
             except YamahaDeviceConnectionError as error:
                 _LOGGER.debug("Could not validate Yamaha device at %s: %s", host, error)
                 errors['base'] = 'cannot_connect'
@@ -167,11 +180,12 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_handle_discovery(self, host):
         """Validate a discovered device and ask for confirmation."""
         try:
-            device_info = await async_get_device_info(self.hass, host)
+            device_info = await self._async_identify(host)
         except YamahaDeviceConnectionError as error:
             _LOGGER.debug("Ignoring unsupported device discovered at %s: %s", host, error)
             return self.async_abort(reason='not_supported')
-        if not _is_yamaha_soundbar(device_info):
+        # Reading the A128 sound settings already proved that it is a soundbar.
+        if not self._backend_data and not _is_yamaha_soundbar(device_info):
             return self.async_abort(reason='not_supported')
 
         device_uuid = device_info.get('uuid')
@@ -200,6 +214,7 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_HOST: self._host,
                     CONF_NAME: self._name,
                     CONF_UUID: self._uuid,
+                    **self._backend_data,
                 },
             )
 
@@ -220,7 +235,7 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if not device_uuid:
             try:
-                device_info = await async_get_device_info(self.hass, host)
+                device_info = await self._async_identify(host)
             except YamahaDeviceConnectionError as error:
                 _LOGGER.warning(
                     "Importing YAML-configured Yamaha device %s without API identity: %s",
@@ -243,6 +258,7 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_HOST: host,
             CONF_NAME: name,
             CONF_UUID: str(device_uuid) if device_uuid else '',
+            **self._backend_data,
         }
         for key in OPTION_KEYS:
             if key in user_input:
@@ -273,7 +289,12 @@ class YamahaSoundbarConfigFlow(ConfigFlow, domain=DOMAIN):
         name = requested_name or device_info.get('DeviceName') or 'Yamaha Soundbar'
         return self.async_create_entry(
             title=name,
-            data={CONF_HOST: host, CONF_NAME: name, CONF_UUID: unique_id},
+            data={
+                CONF_HOST: host,
+                CONF_NAME: name,
+                CONF_UUID: unique_id,
+                **self._backend_data,
+            },
         )
 
     def _abort_if_host_configured(self, host):

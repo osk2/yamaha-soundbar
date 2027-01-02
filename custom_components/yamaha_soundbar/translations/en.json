@@ -21,8 +21,7 @@
     "abort": {
       "already_configured": "This Yamaha soundbar is already configured.",
       "no_unique_id": "The discovered device did not provide a unique identifier.",
-      "not_supported": "The discovered device did not respond as a supported Yamaha soundbar.",
-      "unsupported_model": "This soundbar uses the Linkplay A128 API (SR-X40A, SR-X50A or ATS-X500), which this integration does not support. For the SR-X40A, see [ha-yamaha-srx40a]({url})."
+      "not_supported": "The discovered device did not respond as a supported Yamaha soundbar."
     }
   },
   "options": {
@@ -41,6 +40,15 @@
           "sources": "Source labels (one key: label per line)",
           "volume_step": "Volume step"
         }
+      },
+      "a128": {
+        "title": "Yamaha Soundbar settings",
+        "data": {
+          "extra_entities": "Simple extra entities (power, volume, source)"
+        },
+        "data_description": {
+          "extra_entities": "The media player already does all of this. The extra entities are meant for dashboard lists and automations and share their state with the media player."
+        }
       }
     },
     "error": {
@@ -48,17 +56,55 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "subwoofer_connection": {
+        "name": "Subwoofer connected"
+      },
+      "surround_left_connection": {
+        "name": "Surround left connected"
+      },
+      "surround_right_connection": {
+        "name": "Surround right connected"
+      }
+    },
     "number": {
       "subwoofer_volume": {
         "name": "Subwoofer volume"
+      },
+      "surround_left_volume": {
+        "name": "Surround left"
+      },
+      "surround_right_volume": {
+        "name": "Surround right"
+      },
+      "volume": {
+        "name": "Volume"
       }
     },
     "select": {
+      "a128_sound_program": {
+        "name": "Sound program",
+        "state": {
+          "standard": "Standard",
+          "stereo": "Stereo",
+          "movie": "Movie",
+          "game": "Game",
+          "all_mode": "All Mode"
+        }
+      },
       "input_source": {
         "name": "Input source"
       },
       "sound_program": {
         "name": "Sound program"
+      },
+      "source": {
+        "name": "Source",
+        "state": {
+          "tv": "TV",
+          "hdmi": "HDMI",
+          "bluetooth": "Bluetooth"
+        }
       }
     },
     "switch": {
@@ -70,6 +116,9 @@
       },
       "mute": {
         "name": "Mute"
+      },
+      "power": {
+        "name": "Power"
       },
       "surround": {
         "name": "3D surround"

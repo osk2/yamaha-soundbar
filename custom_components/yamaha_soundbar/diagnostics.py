@@ -1,6 +1,8 @@
 """Diagnostics for Yamaha soundbars."""
 from homeassistant.components.diagnostics import async_redact_data
 
+from .a128 import diagnostics as a128_diagnostics
+from .a128.const import is_a128
 from .media_player import YamahaDeviceConnectionError, async_get_device_info
 
 # Source mappings can contain stream addresses with credentials.
@@ -33,6 +35,8 @@ def _pick(data, keys):
 
 async def async_get_config_entry_diagnostics(hass, entry):
     """Return diagnostics for a config entry."""
+    if is_a128(entry):
+        return await a128_diagnostics.async_get_config_entry_diagnostics(hass, entry)
     try:
         device = _pick(await async_get_device_info(hass, entry.data['host']), DEVICE_KEYS)
     except YamahaDeviceConnectionError as error:

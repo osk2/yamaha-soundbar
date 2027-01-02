@@ -43,6 +43,7 @@ async def test_modern_setup_awaits_platform_before_registering_listener():
     entry = SimpleNamespace(
         entry_id="one",
         title="Test bar",
+        data={},
         add_update_listener=Mock(return_value=unsubscribe),
         async_on_unload=Mock(),
     )
@@ -65,7 +66,7 @@ async def test_modern_setup_awaits_platform_before_registering_listener():
 async def test_unload_returns_platform_result(success):
     manager = SimpleNamespace(async_unload_platforms=AsyncMock(return_value=success))
     hass = SimpleNamespace(config_entries=manager)
-    entry = SimpleNamespace(entry_id="one")
+    entry = SimpleNamespace(entry_id="one", data={})
     assert await async_unload_entry(hass, entry) is success
     manager.async_unload_platforms.assert_awaited_once_with(
         entry, ["media_player", *CONTROL_PLATFORMS]

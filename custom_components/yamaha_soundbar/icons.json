@@ -1,8 +1,28 @@
 {
   "entity": {
+    "binary_sensor": {
+      "subwoofer_connection": {
+        "default": "mdi:speaker-wireless"
+      },
+      "surround_left_connection": {
+        "default": "mdi:speaker-wireless"
+      },
+      "surround_right_connection": {
+        "default": "mdi:speaker-wireless"
+      }
+    },
     "number": {
       "subwoofer_volume": {
         "default": "mdi:volume-vibrate"
+      },
+      "surround_left_volume": {
+        "default": "mdi:speaker"
+      },
+      "surround_right_volume": {
+        "default": "mdi:speaker"
+      },
+      "volume": {
+        "default": "mdi:volume-high"
       }
     },
     "select": {
@@ -10,6 +30,12 @@
         "default": "mdi:import"
       },
       "sound_program": {
+        "default": "mdi:equalizer"
+      },
+      "source": {
+        "default": "mdi:import"
+      },
+      "a128_sound_program": {
         "default": "mdi:equalizer"
       }
     },
@@ -25,6 +51,9 @@
       },
       "surround": {
         "default": "mdi:surround-sound"
+      },
+      "power": {
+        "default": "mdi:power"
       }
     }
   }
