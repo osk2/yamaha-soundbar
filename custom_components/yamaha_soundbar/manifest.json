@@ -11,7 +11,8 @@
   ],
   "codeowners": [
     "@osk2",
-    "@catduckgnaf"
+    "@catduckgnaf",
+    "@SpaceRichard"
   ],
   "config_flow": true,
   "documentation": "https://github.com/osk2/yamaha-soundbar",
@@ -29,6 +30,6 @@
       "modelDescription": "Yamaha soundbar"
     }
   ],
-  "version": "4.0.0b1",
+  "version": "4.0.0",
   "zeroconf": ["_yamaha-linkplay._tcp.local.", "_linkplay._tcp.local."]
 }
